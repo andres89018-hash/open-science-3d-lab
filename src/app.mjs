@@ -1,21 +1,92 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { ELEMENT_SPECS, getMolecule, molarMass } from './science/chemistry.mjs';
+import {
+  ELEMENT_SPECS,
+  activationBarrierKj,
+  getMolecule,
+  molarMass,
+  reactionEnergyProfile,
+  relativeReactionRate,
+} from './science/chemistry.mjs';
 import {
   BASE_COLORS,
-  DEFAULT_CODING_SEQUENCE,
   applyPointMutation,
   buildDnaModel,
-  translateMrna,
+  formatAminoAcidChain,
+  getGenePreset,
 } from './science/genetics.mjs';
-import { DEFAULT_WAVE_PARAMS, interferenceType, waveHeightAt } from './science/physics.mjs';
+import { classifyPhase, conductionMetrics, membranePotentialMv } from './science/neuron.mjs';
+import {
+  DEFAULT_WAVE_PARAMS,
+  interferenceType,
+  orbitalMetrics,
+  stepKeplerOrbit,
+  waveHeightAt,
+  wavelengthMeters,
+} from './science/physics.mjs';
+
+const EXPERIMENTS = {
+  bio: [
+    { id: 'bio-dna', label: '1A · ADN y ARNm' },
+    { id: 'bio-neuron', label: '1B · Neurona y Sinapsis' },
+  ],
+  chem: [
+    { id: 'chem-vsepr', label: '2A · VSEPR y Polaridad' },
+    { id: 'chem-kinetics', label: '2B · Cinética y Catálisis' },
+  ],
+  phys: [
+    { id: 'phys-waves', label: '3A · Ondas 3D' },
+    { id: 'phys-kepler', label: '3B · Órbitas de Kepler' },
+  ],
+};
+
+const QUIZZES = {
+  'bio-dna': {
+    q: '¿Qué base reemplaza a la Timina (T) durante la transcripción a ARNm?',
+    options: ['Uracilo (U)', 'Citosina (C)', 'Guanina (G)'],
+    correct: 0,
+    explain: 'Correcto: en el ARNm, la Timina se sustituye por Uracilo (U).',
+  },
+  'bio-neuron': {
+    q: '¿Qué ocurre con la velocidad de conducción al desmielinizar el axón?',
+    options: ['Aumenta al doble', 'Cae drásticamente (~95 a ~12 m/s)', 'Se mantiene igual'],
+    correct: 1,
+    explain: 'Correcto: sin mielina se pierde la conducción saltatoria y cae la velocidad.',
+  },
+  'chem-vsepr': {
+    q: '¿Por qué el H₂O tiene un ángulo de 104.5° y no 180° como el CO₂?',
+    options: ['Por dos pares solitarios en el oxígeno', 'Porque el hidrógeno es metálico', 'Por tener enlace triple'],
+    correct: 0,
+    explain: 'Correcto: los 2 pares solitarios en el O repelen los enlaces O-H.',
+  },
+  'chem-kinetics': {
+    q: '¿Cómo acelera una reacción química un catalizador o enzima?',
+    options: ['Cambia ΔH final', 'Reduce la energía de activación Ea', 'Aumenta la masa molar'],
+    correct: 1,
+    explain: 'Correcto: ofrece una ruta alternativa con menor barrera Ea.',
+  },
+  'phys-waves': {
+    q: 'Con dos fuentes coherentes en contrafase (φ = 180°), ¿qué ocurre en el punto medio?',
+    options: ['Interferencia constructiva máxima', 'Interferencia destructiva (cancelación)', 'Se duplica la frecuencia'],
+    correct: 1,
+    explain: 'Correcto: a 180° (π rad) las ondas se cancelan en el eje central.',
+  },
+  'phys-kepler': {
+    q: '¿Qué pasa si la velocidad inicial v₀ supera la velocidad de escape √(2GM/r)?',
+    options: ['Órbita circular perfecta', 'El satélite escapa (trayectoria abierta)', 'Cae al cuerpo central'],
+    correct: 1,
+    explain: 'Correcto: con energía específica ε > 0 la órbita deja de estar ligada.',
+  },
+};
 
 const canvas = document.getElementById('scene');
 const stageWrap = document.getElementById('stage-wrap');
+const subTabsEl = document.getElementById('sub-tabs');
 const statusLine = document.getElementById('status-line');
 const hudTelemetry = document.getElementById('hud-telemetry');
 const infoPanel = document.getElementById('info-panel');
 const panelTitle = document.getElementById('panel-title');
+const panelFormula = document.getElementById('panel-formula');
 const m1Label = document.getElementById('m1-label');
 const m1Val = document.getElementById('m1-val');
 const m2Label = document.getElementById('m2-label');
@@ -23,41 +94,58 @@ const m2Val = document.getElementById('m2-val');
 const m3Label = document.getElementById('m3-label');
 const m3Val = document.getElementById('m3-val');
 const panelReadout = document.getElementById('panel-readout');
-const panelGuide1 = document.getElementById('panel-guide-1');
-const panelGuide2 = document.getElementById('panel-guide-2');
-
-const tabButtons = document.querySelectorAll('.tab-btn');
-const ctrlGroups = {
-  bio: document.getElementById('ctrl-bio'),
-  chem: document.getElementById('ctrl-chem'),
-  phys: document.getElementById('ctrl-phys'),
-};
+const panelGuide = document.getElementById('panel-guide');
+const quizQ = document.getElementById('quiz-question');
+const quizOpts = document.getElementById('quiz-options');
+const quizFeedback = document.getElementById('quiz-feedback');
+const plotWrap = document.getElementById('plot-wrap');
+const plotTitle = document.getElementById('plot-title');
+const plotValue = document.getElementById('plot-value');
+const plotCanvas = document.getElementById('live-plot');
+const plotCtx = plotCanvas.getContext('2d');
 
 const state = {
-  activeLab: 'bio',
-  cameraTargetPos: new THREE.Vector3(0, 0.8, 19),
-  cameraLookAt: new THREE.Vector3(0, 0, 0),
-  transitioningCam: false,
-  // Bio
-  bioSeq: DEFAULT_CODING_SEQUENCE,
-  bioPlaying: true,
-  bioTranscribing: false,
-  bioProgress: 0,
-  bioMutIdx: -1,
-  bioMutCursor: 4,
-  // Chem
-  chemMolId: 'H2O',
-  chemVibrate: false,
-  // Phys
-  physParams: { ...DEFAULT_WAVE_PARAMS },
+  disc: 'bio',
+  exp: 'bio-dna',
+  camTarget: new THREE.Vector3(0, 0.8, 19),
+  camLook: new THREE.Vector3(0, 0, 0),
+  movingCam: false,
+  // 1A DNA
+  geneId: 'GFP',
+  dnaSeq: getGenePreset('GFP').sequence,
+  dnaTranscribing: false,
+  dnaProg: 0,
+  dnaMutIdx: -1,
+  dnaMutCursor: 4,
+  // 1B Neuron
+  demyelinated: false,
+  myelinFactor: 1.0,
+  impulseActive: false,
+  impulseT: 0,
+  synapseProg: 0,
+  oscHistory: new Array(110).fill(-70),
+  // 2A VSEPR
+  molId: 'H2O',
+  chemTempK: 300,
+  // 2B Kinetics
+  catalyzed: false,
+  kinTempK: 320,
+  reactedCount: 0,
+  // 3A Waves
+  waveParams: { ...DEFAULT_WAVE_PARAMS },
+  // 3B Kepler
+  keplerGm: 36,
+  keplerV0: 2.45,
+  satPos: { x: 6, y: 0, z: 0 },
+  satVel: { x: 0, y: 0, z: 2.45 },
+  trailPts: [],
 };
 
-// Scene & Camera
+// Scene & Renderer
 const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2(0x070a0f, 0.02);
-
-const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 120);
-camera.position.copy(state.cameraTargetPos);
+scene.fog = new THREE.FogExp2(0x070a0f, 0.018);
+const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 140);
+camera.position.copy(state.camTarget);
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -67,201 +155,236 @@ renderer.toneMappingExposure = 1.12;
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.055;
-controls.minDistance = 6;
-controls.maxDistance = 36;
-controls.addEventListener('start', () => {
-  state.transitioningCam = false;
-});
+controls.minDistance = 5;
+controls.maxDistance = 42;
+controls.addEventListener('start', () => { state.movingCam = false; });
 
 // 3-Point Studio Lighting
 scene.add(new THREE.HemisphereLight(0xcbe5ff, 0x0b1220, 0.55));
 const keyLight = new THREE.DirectionalLight(0xfff7ed, 1.85);
-keyLight.position.set(11, 16, 14);
+keyLight.position.set(12, 16, 14);
 scene.add(keyLight);
 const fillLight = new THREE.DirectionalLight(0x60a5fa, 0.72);
-fillLight.position.set(-13, 4, 8);
+fillLight.position.set(-14, 4, 8);
 scene.add(fillLight);
 const rimLight = new THREE.DirectionalLight(0x22d3ee, 0.95);
 rimLight.position.set(-8, -10, -14);
 scene.add(rimLight);
 
-// Lab Groups
-const bioGroup = new THREE.Group();
-const chemGroup = new THREE.Group();
-const physGroup = new THREE.Group();
-chemGroup.visible = false;
-physGroup.visible = false;
-scene.add(bioGroup, chemGroup, physGroup);
-
-// ─── LAB 1: BIOLOGY (DNA -> mRNA) ─────────────────────────────────────────────
-const RADIUS = 2.25;
-const STEP_Y = 0.72;
-const TWIST = 0.56;
-const baseCapGeo = new THREE.CapsuleGeometry(0.11, RADIUS * 0.7, 8, 14);
-baseCapGeo.rotateZ(Math.PI / 2);
-const phosGeo = new THREE.SphereGeometry(0.2, 16, 16);
-const mrnaGeo = new THREE.CapsuleGeometry(0.11, 0.5, 8, 12);
-mrnaGeo.rotateZ(Math.PI / 2);
-
-const bbMatA = new THREE.MeshPhysicalMaterial({ color: 0x94a3b8, roughness: 0.24, clearcoat: 0.9 });
-const bbMatB = new THREE.MeshPhysicalMaterial({ color: 0x64748b, roughness: 0.24, clearcoat: 0.9 });
-
-let bioPairs = [];
-let bioTubeL = null;
-let bioTubeR = null;
-
 function makePhysMat(hex, emissiveIntensity = 0.14) {
   return new THREE.MeshPhysicalMaterial({
     color: hex,
-    roughness: 0.26,
+    roughness: 0.25,
     metalness: 0.12,
-    clearcoat: 0.75,
+    clearcoat: 0.78,
     emissive: hex,
     emissiveIntensity,
   });
 }
 
-function updateBioTubes() {
-  if (bioPairs.length < 2) return;
-  if (bioTubeL) { bioGroup.remove(bioTubeL); bioTubeL.geometry.dispose(); }
-  if (bioTubeR) { bioGroup.remove(bioTubeR); bioTubeR.geometry.dispose(); }
-  const ptsL = bioPairs.map((n) => new THREE.Vector3(-Math.cos(n.angle) * (RADIUS + n.sep), n.y, Math.sin(n.angle) * (RADIUS + n.sep)));
-  const ptsR = bioPairs.map((n) => new THREE.Vector3(Math.cos(n.angle) * (RADIUS + n.sep), n.y, -Math.sin(n.angle) * (RADIUS + n.sep)));
-  bioTubeL = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(ptsL), bioPairs.length * 4, 0.11, 10, false), bbMatA);
-  bioTubeR = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(ptsR), bioPairs.length * 4, 0.11, 10, false), bbMatB);
-  bioGroup.add(bioTubeL, bioTubeR);
+const groups = {
+  'bio-dna': new THREE.Group(),
+  'bio-neuron': new THREE.Group(),
+  'chem-vsepr': new THREE.Group(),
+  'chem-kinetics': new THREE.Group(),
+  'phys-waves': new THREE.Group(),
+  'phys-kepler': new THREE.Group(),
+};
+for (const [k, g] of Object.entries(groups)) {
+  g.visible = k === 'bio-dna';
+  scene.add(g);
 }
 
-function rebuildBio() {
-  for (const n of bioPairs) bioGroup.remove(n.row);
-  bioPairs = [];
-  const model = buildDnaModel(state.bioSeq);
-  const halfH = ((model.pairs.length - 1) * STEP_Y) / 2;
+// ─── 1A: DNA ──────────────────────────────────────────────────────────────────
+const DNA_R = 2.25;
+const DNA_STEP = 0.68;
+const dnaCapGeo = new THREE.CapsuleGeometry(0.11, DNA_R * 0.7, 8, 12);
+dnaCapGeo.rotateZ(Math.PI / 2);
+const dnaPhosGeo = new THREE.SphereGeometry(0.19, 14, 14);
+const dnaMrnaGeo = new THREE.CapsuleGeometry(0.11, 0.48, 8, 10);
+dnaMrnaGeo.rotateZ(Math.PI / 2);
+const bbA = new THREE.MeshPhysicalMaterial({ color: 0x94a3b8, roughness: 0.24, clearcoat: 0.9 });
+const bbB = new THREE.MeshPhysicalMaterial({ color: 0x64748b, roughness: 0.24, clearcoat: 0.9 });
+let dnaPairs = [];
+let dnaTubeL = null;
+let dnaTubeR = null;
 
+function updateDnaTubes() {
+  if (dnaPairs.length < 2) return;
+  if (dnaTubeL) { groups['bio-dna'].remove(dnaTubeL); dnaTubeL.geometry.dispose(); }
+  if (dnaTubeR) { groups['bio-dna'].remove(dnaTubeR); dnaTubeR.geometry.dispose(); }
+  const pL = dnaPairs.map((n) => new THREE.Vector3(-Math.cos(n.angle) * (DNA_R + n.sep), n.y, Math.sin(n.angle) * (DNA_R + n.sep)));
+  const pR = dnaPairs.map((n) => new THREE.Vector3(Math.cos(n.angle) * (DNA_R + n.sep), n.y, -Math.sin(n.angle) * (DNA_R + n.sep)));
+  dnaTubeL = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pL), dnaPairs.length * 4, 0.1, 10, false), bbA);
+  dnaTubeR = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pR), dnaPairs.length * 4, 0.1, 10, false), bbB);
+  groups['bio-dna'].add(dnaTubeL, dnaTubeR);
+}
+
+function rebuildDna() {
+  for (const n of dnaPairs) groups['bio-dna'].remove(n.row);
+  dnaPairs = [];
+  const model = buildDnaModel(state.dnaSeq);
+  const halfH = ((model.pairs.length - 1) * DNA_STEP) / 2;
   for (const p of model.pairs) {
-    const y = halfH - p.index * STEP_Y;
-    const angle = p.index * TWIST;
-    const isMut = p.index === state.bioMutIdx;
+    const y = halfH - p.index * DNA_STEP;
+    const angle = p.index * 0.54;
+    const isMut = p.index === state.dnaMutIdx;
     const row = new THREE.Group();
     row.position.y = y;
     row.rotation.y = angle;
-
     const left = new THREE.Group();
     const right = new THREE.Group();
     const mrna = new THREE.Group();
-
-    const pL = new THREE.Mesh(phosGeo, bbMatA);
-    pL.position.x = -RADIUS;
-    left.add(pL);
-    const pR = new THREE.Mesh(phosGeo, bbMatB);
-    pR.position.x = RADIUS;
-    right.add(pR);
-
-    const cL = new THREE.Mesh(baseCapGeo, makePhysMat(isMut ? BASE_COLORS.MUTATION : BASE_COLORS[p.coding], isMut ? 0.85 : 0.15));
-    cL.position.x = -RADIUS * 0.54;
-    left.add(cL);
-    const cR = new THREE.Mesh(baseCapGeo, makePhysMat(isMut ? BASE_COLORS.MUTATION : BASE_COLORS[p.template], isMut ? 0.85 : 0.15));
-    cR.position.x = RADIUS * 0.54;
-    right.add(cR);
-
-    const mMesh = new THREE.Mesh(mrnaGeo, makePhysMat(p.mrna === 'U' ? BASE_COLORS.U : BASE_COLORS[p.mrna], 0.55));
-    mrna.add(mMesh);
+    const phL = new THREE.Mesh(dnaPhosGeo, bbA); phL.position.x = -DNA_R; left.add(phL);
+    const phR = new THREE.Mesh(dnaPhosGeo, bbB); phR.position.x = DNA_R; right.add(phR);
+    const cL = new THREE.Mesh(dnaCapGeo, makePhysMat(isMut ? BASE_COLORS.MUTATION : BASE_COLORS[p.coding], isMut ? 0.85 : 0.15));
+    cL.position.x = -DNA_R * 0.54; left.add(cL);
+    const cR = new THREE.Mesh(dnaCapGeo, makePhysMat(isMut ? BASE_COLORS.MUTATION : BASE_COLORS[p.template], isMut ? 0.85 : 0.15));
+    cR.position.x = DNA_R * 0.54; right.add(cR);
+    mrna.add(new THREE.Mesh(dnaMrnaGeo, makePhysMat(p.mrna === 'U' ? BASE_COLORS.U : BASE_COLORS[p.mrna], 0.55)));
     mrna.visible = false;
-
     row.add(left, right, mrna);
-    bioGroup.add(row);
-    bioPairs.push({ index: p.index, y, angle, row, left, right, mrna, isMut, sep: 0 });
+    groups['bio-dna'].add(row);
+    dnaPairs.push({ index: p.index, y, angle, row, left, right, mrna, sep: 0 });
   }
-  updateBioTubes();
+  updateDnaTubes();
 }
 
-// ─── LAB 2: CHEMISTRY (VSEPR 3D) ──────────────────────────────────────────────
-let chemAtomMeshes = [];
-const bondMat = new THREE.MeshPhysicalMaterial({ color: 0x94a3b8, roughness: 0.25, metalness: 0.2, clearcoat: 0.8 });
+// ─── 1B: NEURON ───────────────────────────────────────────────────────────────
+const nGroup = groups['bio-neuron'];
+const somaPos = new THREE.Vector3(-7.0, 0, 0);
+const somaMesh = new THREE.Mesh(new THREE.SphereGeometry(1.45, 28, 28), makePhysMat(0x38bdf8, 0.2));
+somaMesh.position.copy(somaPos);
+nGroup.add(somaMesh);
+for (const pts of [
+  [[-8.1, 0.5, 0.2], [-10.5, 2.3, 1.0]],
+  [[-8.0, -0.6, 0.2], [-10.6, -2.2, 0.9]],
+  [[-7.9, 0.4, -0.6], [-10.4, 1.9, -2.0]],
+  [[-7.9, -0.5, -0.5], [-10.5, -1.9, -1.9]],
+]) {
+  const c = new THREE.CatmullRomCurve3([somaPos.clone(), ...pts.map((p) => new THREE.Vector3(...p))]);
+  nGroup.add(new THREE.Mesh(new THREE.TubeGeometry(c, 18, 0.13, 10, false), makePhysMat(0x38bdf8, 0.12)));
+}
+const axonCurve = new THREE.CatmullRomCurve3([
+  new THREE.Vector3(-5.6, 0, 0),
+  new THREE.Vector3(-2.4, 0.35, 0.2),
+  new THREE.Vector3(1.0, -0.3, -0.2),
+  new THREE.Vector3(4.2, 0.25, 0.15),
+  new THREE.Vector3(6.4, 0, 0),
+]);
+nGroup.add(new THREE.Mesh(new THREE.TubeGeometry(axonCurve, 64, 0.2, 14, false), makePhysMat(0x0ea5e9, 0.18)));
+const myelinMat = new THREE.MeshPhysicalMaterial({ color: 0xcbd5e1, roughness: 0.22, clearcoat: 0.9, transparent: true, opacity: 0.9 });
+const myelinSegs = [];
+for (const [t0, t1] of [[0.04, 0.16], [0.22, 0.36], [0.42, 0.56], [0.62, 0.76], [0.82, 0.94]]) {
+  const pts = Array.from({ length: 9 }, (_, i) => axonCurve.getPoint(t0 + ((t1 - t0) * i) / 8));
+  const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.45, 14, false), myelinMat);
+  nGroup.add(m);
+  myelinSegs.push(m);
+}
+const postSpine = new THREE.Mesh(new THREE.SphereGeometry(0.85, 22, 22), makePhysMat(0x34d399, 0.22));
+postSpine.position.set(8.3, 0, 0);
+nGroup.add(postSpine);
+const impulseBall = new THREE.Mesh(new THREE.SphereGeometry(0.42, 18, 18), makePhysMat(0x38bdf8, 2.0));
+impulseBall.visible = false;
+nGroup.add(impulseBall);
+const vesicles = Array.from({ length: 20 }, () => {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 10), makePhysMat(0x34d399, 0.9));
+  m.visible = false;
+  nGroup.add(m);
+  return { mesh: m, sy: (Math.random() - 0.5) * 1.0, sz: (Math.random() - 0.5) * 1.0, delay: Math.random() * 0.3 };
+});
 
-function buildCylinderBetween(p1, p2, radius = 0.095) {
+// ─── 2A: VSEPR ────────────────────────────────────────────────────────────────
+let chemAtoms = [];
+const bondMat = new THREE.MeshPhysicalMaterial({ color: 0x94a3b8, roughness: 0.25, clearcoat: 0.8 });
+function buildBond(p1, p2, r = 0.09) {
   const dir = new THREE.Vector3().subVectors(p2, p1);
-  const len = dir.length();
-  const geo = new THREE.CylinderGeometry(radius, radius, len, 12);
-  const mesh = new THREE.Mesh(geo, bondMat);
-  mesh.position.copy(p1).add(p2).multiplyScalar(0.5);
-  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
-  return mesh;
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, dir.length(), 12), bondMat);
+  m.position.copy(p1).add(p2).multiplyScalar(0.5);
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+  return m;
 }
-
-function rebuildChem(molId) {
-  while (chemGroup.children.length > 0) chemGroup.remove(chemGroup.children[0]);
-  chemAtomMeshes = [];
-  const mol = getMolecule(molId);
-
+function rebuildVsepr(id) {
+  const g = groups['chem-vsepr'];
+  while (g.children.length > 0) g.remove(g.children[0]);
+  chemAtoms = [];
+  const mol = getMolecule(id);
   for (const a of mol.atoms) {
-    const spec = ELEMENT_SPECS[a.element];
-    const mesh = new THREE.Mesh(
-      new THREE.SphereGeometry(spec.radius, 28, 28),
-      makePhysMat(spec.color, a.element === 'O' ? 0.2 : 0.08),
-    );
-    const basePos = new THREE.Vector3(...a.pos);
-    mesh.position.copy(basePos);
-    chemGroup.add(mesh);
-    chemAtomMeshes.push({ mesh, basePos, phase: Math.random() * Math.PI * 2 });
+    const s = ELEMENT_SPECS[a.element];
+    const m = new THREE.Mesh(new THREE.SphereGeometry(s.radius, 24, 24), makePhysMat(s.color, a.element === 'O' ? 0.2 : 0.1));
+    const base = new THREE.Vector3(...a.pos);
+    m.position.copy(base);
+    g.add(m);
+    chemAtoms.push({ mesh: m, base, ph: Math.random() * 6.28 });
   }
-
   for (const b of mol.bonds) {
     const p1 = new THREE.Vector3(...mol.atoms[b.from].pos);
     const p2 = new THREE.Vector3(...mol.atoms[b.to].pos);
     if (b.order === 2) {
-      const offset = new THREE.Vector3(0, 0, 0.13);
-      chemGroup.add(buildCylinderBetween(p1.clone().add(offset), p2.clone().add(offset), 0.07));
-      chemGroup.add(buildCylinderBetween(p1.clone().sub(offset), p2.clone().sub(offset), 0.07));
+      const off = new THREE.Vector3(0, 0, 0.12);
+      g.add(buildBond(p1.clone().add(off), p2.clone().add(off), 0.065));
+      g.add(buildBond(p1.clone().sub(off), p2.clone().sub(off), 0.065));
     } else {
-      chemGroup.add(buildCylinderBetween(p1, p2, 0.095));
+      g.add(buildBond(p1, p2, 0.09));
     }
   }
 }
 
-// ─── LAB 3: PHYSICS (3D WAVE INTERFERENCE) ────────────────────────────────────
-const WAVE_SEGMENTS = 64;
-const waveGeo = new THREE.PlaneGeometry(16, 16, WAVE_SEGMENTS, WAVE_SEGMENTS);
+// ─── 2B: KINETICS & CATALYSIS ─────────────────────────────────────────────────
+const kGroup = groups['chem-kinetics'];
+const boxWire = new THREE.LineSegments(
+  new THREE.EdgesGeometry(new THREE.BoxGeometry(8, 6, 6)),
+  new THREE.LineBasicMaterial({ color: 0x334155 }),
+);
+kGroup.add(boxWire);
+const catalystRing = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.1, 14, 48), makePhysMat(0x34d399, 0.7));
+catalystRing.visible = false;
+kGroup.add(catalystRing);
+const kinParticles = [];
+function resetKinetics() {
+  for (const p of kinParticles) kGroup.remove(p.mesh);
+  kinParticles.length = 0;
+  state.reactedCount = 0;
+  for (let i = 0; i < 32; i++) {
+    const mat = makePhysMat(0x38bdf8, 0.35);
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 16), mat);
+    mesh.position.set((Math.random() - 0.5) * 6.8, (Math.random() - 0.5) * 4.8, (Math.random() - 0.5) * 4.8);
+    kGroup.add(mesh);
+    kinParticles.push({
+      mesh,
+      mat,
+      vel: new THREE.Vector3((Math.random() - 0.5) * 3, (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 3),
+      reacted: false,
+    });
+  }
+}
+
+// ─── 3A: WAVES ────────────────────────────────────────────────────────────────
+const waveGeo = new THREE.PlaneGeometry(16, 16, 56, 56);
 waveGeo.rotateX(-Math.PI / 2);
-const waveColors = new Float32Array(waveGeo.attributes.position.count * 3);
-waveGeo.setAttribute('color', new THREE.BufferAttribute(waveColors, 3));
+waveGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(waveGeo.attributes.position.count * 3), 3));
+const waveMesh = new THREE.Mesh(waveGeo, new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.28, clearcoat: 0.65, side: THREE.DoubleSide }));
+groups['phys-waves'].add(waveMesh);
+const emL = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 16), makePhysMat(0x38bdf8, 1.3));
+const emR = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 16), makePhysMat(0x38bdf8, 1.3));
+groups['phys-waves'].add(emL, emR);
 
-const waveMat = new THREE.MeshPhysicalMaterial({
-  vertexColors: true,
-  roughness: 0.28,
-  metalness: 0.15,
-  clearcoat: 0.65,
-  side: THREE.DoubleSide,
-  wireframe: false,
-});
-const waveMesh = new THREE.Mesh(waveGeo, waveMat);
-physGroup.add(waveMesh);
-
-const emitterGeo = new THREE.SphereGeometry(0.24, 18, 18);
-const emitterMat = makePhysMat(0x38bdf8, 1.4);
-const emitterL = new THREE.Mesh(emitterGeo, emitterMat);
-const emitterR = new THREE.Mesh(emitterGeo, emitterMat);
-emitterL.position.set(-DEFAULT_WAVE_PARAMS.sourceSeparation / 2, 0.2, 0);
-emitterR.position.set(DEFAULT_WAVE_PARAMS.sourceSeparation / 2, 0.2, 0);
-physGroup.add(emitterL, emitterR);
-
-function updateWaveMesh(t) {
+function updateWaves(t) {
+  const half = state.waveParams.sourceSeparation / 2;
+  emL.position.set(-half, 0.25, 0);
+  emR.position.set(half, 0.25, 0);
   const pos = waveGeo.attributes.position;
   const col = waveGeo.attributes.color;
-  const cLow = new THREE.Color(0x0f172a);
-  const cMid = new THREE.Color(0x0284c7);
-  const cHigh = new THREE.Color(0x38bdf8);
+  const c0 = new THREE.Color(0x0f172a);
+  const c1 = new THREE.Color(0x0284c7);
+  const c2 = new THREE.Color(0x38bdf8);
   const tmp = new THREE.Color();
-
   for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const z = pos.getZ(i);
-    const y = waveHeightAt(x, z, t, state.physParams);
+    const y = waveHeightAt(pos.getX(i), pos.getZ(i), t, state.waveParams);
     pos.setY(i, y);
-
-    const norm = Math.max(0, Math.min(1, (y + 1.5) / 3.0));
-    if (norm < 0.5) tmp.lerpColors(cLow, cMid, norm * 2);
-    else tmp.lerpColors(cMid, cHigh, (norm - 0.5) * 2);
+    const n = Math.max(0, Math.min(1, (y + 1.5) / 3));
+    if (n < 0.5) tmp.lerpColors(c0, c1, n * 2);
+    else tmp.lerpColors(c1, c2, (n - 0.5) * 2);
     col.setXYZ(i, tmp.r, tmp.g, tmp.b);
   }
   pos.needsUpdate = true;
@@ -269,166 +392,325 @@ function updateWaveMesh(t) {
   waveGeo.computeVertexNormals();
 }
 
-// ─── PANEL & TAB SWITCHING ────────────────────────────────────────────────────
-function syncPanelForLab() {
-  if (state.activeLab === 'bio') {
-    const chain = translateMrna(buildDnaModel(state.bioSeq).mrna);
-    panelTitle.textContent = 'Biología · ADN → ARNm';
-    m1Label.textContent = 'Codón';
-    m1Val.textContent = chain[0]?.codon ?? 'AUG';
-    m2Label.textContent = 'Aminoácido';
-    m2Val.textContent = chain[0]?.aa ?? 'Met (Inicio)';
-    m3Label.textContent = 'Estado';
-    m3Val.textContent = state.bioMutIdx >= 0 ? `Mut pos ${state.bioMutIdx + 1}` : 'Intacto';
-    panelGuide1.textContent = 'La doble hélice empareja A-T (2 enlaces H) y C-G (3 enlaces H) dentro de dos columnas de azúcar-fosfato.';
-    panelGuide2.textContent = 'Durante la transcripción, la hélice se abre y sintetiza ARNm reemplazando Timina (T) por Uracilo (U).';
-    hudTelemetry.textContent = `ADN · 21 nt · ${state.bioMutIdx >= 0 ? `Mut ${state.bioMutIdx + 1}` : 'Intacto'}`;
-    statusLine.textContent = 'Biología Molecular: doble hélice de ADN. Usa Transcribir o Mutación Puntual.';
-  } else if (state.activeLab === 'chem') {
-    const mol = getMolecule(state.chemMolId);
-    const mass = molarMass(state.chemMolId);
-    panelTitle.textContent = `Química · ${mol.formula} (${mol.nameEs})`;
-    m1Label.textContent = 'Ángulo';
-    m1Val.textContent = `${mol.bondAngleDeg}°`;
-    m2Label.textContent = 'Polaridad';
-    m2Val.textContent = mol.polar ? 'Polar' : 'Apolar';
-    m3Label.textContent = 'Masa';
-    m3Val.textContent = `${mass} g/mol`;
-    panelReadout.textContent = mol.summaryEs;
-    panelGuide1.textContent = `Geometría: ${mol.geometryEs}. La repulsión entre pares de electrones define los ángulos 3D exactos.`;
-    panelGuide2.textContent = 'Activa "Vibración Térmica" para visualizar cómo los enlaces oscilan alrededor de su longitud de equilibrio.';
-    hudTelemetry.textContent = `${mol.formula} · ${mol.bondAngleDeg}° · ${mol.polar ? 'Polar' : 'Apolar'}`;
-    statusLine.textContent = `Química Molecular: ${mol.nameEs} (${mol.geometryEs}).`;
-  } else {
-    const reg = interferenceType(state.physParams.phaseOffset);
-    const deg = Math.round((state.physParams.phaseOffset * 180) / Math.PI);
-    panelTitle.textContent = 'Física · Interferencia 3D';
-    m1Label.textContent = 'Frecuencia';
-    m1Val.textContent = `${state.physParams.frequency.toFixed(1)} Hz`;
-    m2Label.textContent = 'Fase';
-    m2Val.textContent = `${deg}°`;
-    m3Label.textContent = 'Régimen';
-    m3Val.textContent = reg.id === 'constructive' ? 'Constructiva' : reg.id === 'destructive' ? 'Destructiva' : 'Parcial';
-    panelReadout.textContent = `Superposición de dos fuentes coherentes: ${reg.labelEs}.`;
-    panelGuide1.textContent = 'Principio de superposición: en cada punto (x, z), la altura total es la suma de ambas ondas circulares.';
-    panelGuide2.textContent = 'A 0° las crestas se suman (interferencia constructiva); a 180° (π rad) se cancelan en el eje central.';
-    hudTelemetry.textContent = `Ondas · ${state.physParams.frequency.toFixed(1)} Hz · ${deg}°`;
-    statusLine.textContent = `Física de Ondas: ${reg.labelEs}. Ajusta frecuencia, amplitud o fase.`;
-  }
+// ─── 3B: KEPLER ORBITS ────────────────────────────────────────────────────────
+const kepGroup = groups['phys-kepler'];
+const starMesh = new THREE.Mesh(new THREE.SphereGeometry(1.15, 28, 28), makePhysMat(0xf59e0b, 1.2));
+const satMesh = new THREE.Mesh(new THREE.SphereGeometry(0.32, 20, 20), makePhysMat(0x38bdf8, 0.8));
+const trailGeo = new THREE.BufferGeometry();
+const trailLine = new THREE.Line(trailGeo, new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.75 }));
+kepGroup.add(starMesh, satMesh, trailLine);
+
+function launchKepler() {
+  state.satPos = { x: 6.0, y: 0, z: 0 };
+  state.satVel = { x: 0, y: 0, z: state.keplerV0 };
+  state.trailPts = [new THREE.Vector3(6.0, 0, 0)];
+  satMesh.position.set(6.0, 0, 0);
 }
 
-function switchLab(lab) {
-  state.activeLab = lab;
-  bioGroup.visible = lab === 'bio';
-  chemGroup.visible = lab === 'chem';
-  physGroup.visible = lab === 'phys';
-
-  for (const btn of tabButtons) {
-    btn.setAttribute('aria-selected', String(btn.dataset.lab === lab));
-  }
-  for (const [k, el] of Object.entries(ctrlGroups)) {
-    el.classList.toggle('hidden', k !== lab);
-  }
-
-  if (lab === 'bio') {
-    state.cameraTargetPos.set(0, 0.8, 19);
-    state.cameraLookAt.set(0, 0, 0);
-  } else if (lab === 'chem') {
-    state.cameraTargetPos.set(0, 1.2, 8.2);
-    state.cameraLookAt.set(0, 0, 0);
-  } else {
-    state.cameraTargetPos.set(0, 10.5, 14.5);
-    state.cameraLookAt.set(0, 0, 0);
-  }
-  state.transitioningCam = true;
-  syncPanelForLab();
+// ─── LIVE 2D PLOTS (1B OSCILLOSCOPE + 2B ACTIVATION ENERGY) ───────────────────
+function drawOscilloscope(mv) {
+  state.oscHistory.push(mv);
+  if (state.oscHistory.length > 110) state.oscHistory.shift();
+  const w = plotCanvas.width;
+  const h = plotCanvas.height;
+  plotCtx.clearRect(0, 0, w, h);
+  const toY = (v) => h - ((v + 95) / 150) * h;
+  plotCtx.strokeStyle = 'rgba(245, 158, 11, 0.38)';
+  plotCtx.setLineDash([4, 4]);
+  plotCtx.beginPath(); plotCtx.moveTo(0, toY(-55)); plotCtx.lineTo(w, toY(-55)); plotCtx.stroke();
+  plotCtx.setLineDash([]);
+  plotCtx.strokeStyle = state.demyelinated ? '#f59e0b' : '#38bdf8';
+  plotCtx.lineWidth = 2;
+  plotCtx.beginPath();
+  state.oscHistory.forEach((v, i) => {
+    const x = (i / (state.oscHistory.length - 1)) * w;
+    if (i === 0) plotCtx.moveTo(x, toY(v));
+    else plotCtx.lineTo(x, toY(v));
+  });
+  plotCtx.stroke();
 }
 
-for (const btn of tabButtons) {
-  btn.addEventListener('click', () => switchLab(btn.dataset.lab));
+function drawActivationCurve() {
+  const w = plotCanvas.width;
+  const h = plotCanvas.height;
+  plotCtx.clearRect(0, 0, w, h);
+  const toY = (e) => h - ((e + 25) / 140) * h;
+  // Uncatalyzed dashed reference
+  plotCtx.strokeStyle = 'rgba(148, 163, 184, 0.4)';
+  plotCtx.setLineDash([4, 3]);
+  plotCtx.beginPath();
+  for (let i = 0; i <= 60; i++) {
+    const u = i / 60;
+    const x = u * w;
+    const y = toY(reactionEnergyProfile(u, false));
+    if (i === 0) plotCtx.moveTo(x, y); else plotCtx.lineTo(x, y);
+  }
+  plotCtx.stroke();
+  plotCtx.setLineDash([]);
+  // Active curve
+  plotCtx.strokeStyle = state.catalyzed ? '#34d399' : '#38bdf8';
+  plotCtx.lineWidth = 2;
+  plotCtx.beginPath();
+  for (let i = 0; i <= 60; i++) {
+    const u = i / 60;
+    const x = u * w;
+    const y = toY(reactionEnergyProfile(u, state.catalyzed));
+    if (i === 0) plotCtx.moveTo(x, y); else plotCtx.lineTo(x, y);
+  }
+  plotCtx.stroke();
 }
 
-// Biology Events
-document.getElementById('bio-play').addEventListener('click', (e) => {
-  state.bioPlaying = !state.bioPlaying;
-  e.currentTarget.textContent = state.bioPlaying ? 'Pausar' : 'Reanudar';
-});
-
-document.getElementById('bio-transcribe').addEventListener('click', (e) => {
-  state.bioTranscribing = !state.bioTranscribing;
-  state.bioProgress = 0;
-  e.currentTarget.dataset.active = String(state.bioTranscribing);
-  e.currentTarget.textContent = state.bioTranscribing ? 'Detener Transcripción' : 'Transcribir a ARNm';
-});
-
-document.getElementById('bio-mutate').addEventListener('click', () => {
-  const idx = state.bioMutCursor % (state.bioSeq.length - 3);
-  state.bioMutCursor = idx + 3;
-  const res = applyPointMutation(state.bioSeq, idx);
-  state.bioSeq = res.mutatedSequence;
-  state.bioMutIdx = res.index;
-  rebuildBio();
-  m1Val.textContent = `${res.originalCodon}→${res.mutatedCodon}`;
-  m2Val.textContent = `${res.originalAa}→${res.mutatedAa}`;
-  m3Val.textContent = res.impactType;
-  panelReadout.textContent = res.explanationEs;
-  hudTelemetry.textContent = `Pos ${res.index + 1} · ${res.originalCodon}→${res.mutatedCodon}`;
-  const node = bioPairs[res.index];
-  if (node) {
-    state.cameraLookAt.set(0, node.y, 0);
-    state.cameraTargetPos.set(0, node.y + 0.5, 13.5);
-    state.transitioningCam = true;
-  }
-});
-
-document.getElementById('bio-reset').addEventListener('click', () => {
-  state.bioSeq = DEFAULT_CODING_SEQUENCE;
-  state.bioMutIdx = -1;
-  state.bioTranscribing = false;
-  rebuildBio();
-  syncPanelForLab();
-});
-
-// Chemistry Events
-const molButtons = document.querySelectorAll('.mol-btn');
-for (const btn of molButtons) {
-  btn.addEventListener('click', () => {
-    state.chemMolId = btn.dataset.mol;
-    for (const b of molButtons) {
-      b.classList.toggle('btn-solid', b === btn);
-      b.classList.toggle('btn-quiet', b !== btn);
-    }
-    rebuildChem(state.chemMolId);
-    syncPanelForLab();
+// ─── UI & NAVIGATION ──────────────────────────────────────────────────────────
+function renderQuiz(expId) {
+  const q = QUIZZES[expId];
+  quizQ.textContent = q.q;
+  quizFeedback.textContent = '';
+  quizOpts.innerHTML = '';
+  q.options.forEach((opt, idx) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'quiz-btn';
+    btn.textContent = opt;
+    btn.addEventListener('click', () => {
+      quizOpts.querySelectorAll('.quiz-btn').forEach((b) => b.classList.remove('correct', 'wrong'));
+      const ok = idx === q.correct;
+      btn.classList.add(ok ? 'correct' : 'wrong');
+      quizFeedback.textContent = ok ? q.explain : 'Intenta de nuevo observando el modelo 3D.';
+    });
+    quizOpts.appendChild(btn);
   });
 }
 
-document.getElementById('chem-vibrate').addEventListener('click', (e) => {
-  state.chemVibrate = !state.chemVibrate;
-  e.currentTarget.dataset.active = String(state.chemVibrate);
+function syncPanel() {
+  const exp = state.exp;
+  plotWrap.classList.toggle('hidden', exp !== 'bio-neuron' && exp !== 'chem-kinetics');
+
+  if (exp === 'bio-dna') {
+    const g = getGenePreset(state.geneId);
+    const model = buildDnaModel(state.dnaSeq);
+    panelTitle.textContent = `1A · ADN (${g.id})`;
+    panelFormula.textContent = 'A=T (2 H) · C≡G (3 H) · ADN → ARNm (T→U)';
+    m1Label.textContent = 'Gen'; m1Val.textContent = g.id;
+    m2Label.textContent = 'Bases'; m2Val.textContent = `${model.coding.length} nt`;
+    m3Label.textContent = 'Estado'; m3Val.textContent = state.dnaMutIdx >= 0 ? `Mut ${state.dnaMutIdx + 1}` : 'Intacto';
+    panelReadout.textContent = `Cadena AA: ${formatAminoAcidChain(model.mrna)}`;
+    panelGuide.textContent = g.noteEs;
+    hudTelemetry.textContent = `${g.id} · ${model.coding.length} nt`;
+    statusLine.textContent = `1A Biología: ${g.nameEs}.`;
+  } else if (exp === 'bio-neuron') {
+    const m = conductionMetrics(state.demyelinated);
+    panelTitle.textContent = '1B · Neurona y Sinapsis';
+    panelFormula.textContent = 'V_reposo = -70 mV · Umbral = -55 mV · Pico = +40 mV';
+    m1Label.textContent = 'Velocidad'; m1Val.textContent = `${m.speedMs} m/s`;
+    m2Label.textContent = 'Modo'; m2Val.textContent = state.demyelinated ? 'Lenta' : 'Saltatoria';
+    m3Label.textContent = 'Mielina'; m3Val.textContent = state.demyelinated ? 'Dañada' : 'Intacta';
+    panelReadout.textContent = m.modeEs;
+    panelGuide.textContent = 'La mielina aísla el axón permitiendo saltos rápidos en los Nodos de Ranvier hasta liberar neurotransmisores.';
+    plotTitle.textContent = 'Membrana (mV)';
+    hudTelemetry.textContent = `Neurona · ${m.speedMs} m/s`;
+    statusLine.textContent = '1B Neurofisiología: dispara el impulso o simula desmielinización.';
+  } else if (exp === 'chem-vsepr') {
+    const mol = getMolecule(state.molId);
+    const mass = molarMass(state.molId);
+    panelTitle.textContent = `2A · ${mol.formula} (${mol.nameEs})`;
+    panelFormula.textContent = `Hibridación: ${mol.hybridization} · μ = ${mol.dipoleDebye.toFixed(2)} D`;
+    m1Label.textContent = 'Ángulo'; m1Val.textContent = `${mol.bondAngleDeg}°`;
+    m2Label.textContent = 'Dipolo'; m2Val.textContent = `${mol.dipoleDebye.toFixed(2)} D`;
+    m3Label.textContent = 'Masa'; m3Val.textContent = `${mass} g/mol`;
+    panelReadout.textContent = mol.summaryEs;
+    panelGuide.textContent = `Geometría ${mol.geometryEs}. Sube la temperatura (K) para ver aumentar la energía vibracional.`;
+    hudTelemetry.textContent = `${mol.formula} · ${mol.hybridization} · ${state.chemTempK} K`;
+    statusLine.textContent = `2A Química VSEPR: ${mol.nameEs} (${mol.bondAngleDeg}°).`;
+  } else if (exp === 'chem-kinetics') {
+    const ea = activationBarrierKj(state.catalyzed);
+    const rate = relativeReactionRate(state.kinTempK, state.catalyzed);
+    panelTitle.textContent = '2B · Cinética y Catálisis';
+    panelFormula.textContent = 'k = A · exp(-Ea / RT) · R = 8.314 J/(mol·K)';
+    m1Label.textContent = 'Ea'; m1Val.textContent = `${ea} kJ/mol`;
+    m2Label.textContent = 'Tasa rel.'; m2Val.textContent = `${rate}x`;
+    m3Label.textContent = 'Productos'; m3Val.textContent = `${state.reactedCount}/32`;
+    panelReadout.textContent = state.catalyzed
+      ? 'Catalizador activo: barrera Ea reducida a 42 kJ/mol, acelerando colisiones efectivas.'
+      : 'Sin catalizador: barrera Ea alta (85 kJ/mol). Agrega catalizador o sube T.';
+    panelGuide.textContent = 'Solo las colisiones con energía cinética >= Ea convierten reactivos (azul) en productos (verde).';
+    plotTitle.textContent = 'Energía de Activación';
+    plotValue.textContent = `Ea = ${ea} kJ/mol`;
+    drawActivationCurve();
+    hudTelemetry.textContent = `Ea ${ea} kJ/mol · ${state.kinTempK} K`;
+    statusLine.textContent = '2B Cinética: activa el catalizador para bajar la barrera energética.';
+  } else if (exp === 'phys-waves') {
+    const lam = wavelengthMeters(state.waveParams.waveSpeedMs, state.waveParams.frequency);
+    const reg = interferenceType(state.waveParams.phaseOffset);
+    const deg = Math.round((state.waveParams.phaseOffset * 180) / Math.PI);
+    panelTitle.textContent = '3A · Interferencia de Ondas';
+    panelFormula.textContent = `λ = v / f = ${state.waveParams.waveSpeedMs} / ${state.waveParams.frequency.toFixed(1)} = ${lam} m`;
+    m1Label.textContent = 'λ'; m1Val.textContent = `${lam} m`;
+    m2Label.textContent = 'Fase φ'; m2Val.textContent = `${deg}°`;
+    m3Label.textContent = 'Régimen'; m3Val.textContent = reg.id === 'constructive' ? 'Construct.' : reg.id === 'destructive' ? 'Destruct.' : 'Parcial';
+    panelReadout.textContent = reg.labelEs;
+    panelGuide.textContent = 'Dos fuentes coherentes separadas por d generan crestas y nodos por superposición lineal.';
+    hudTelemetry.textContent = `λ=${lam} m · φ=${deg}°`;
+    statusLine.textContent = `3A Ondas 3D: ${reg.labelEs}.`;
+  } else {
+    const om = orbitalMetrics(state.keplerGm, 6.0, state.keplerV0);
+    panelTitle.textContent = '3B · Órbitas de Kepler 3D';
+    panelFormula.textContent = `v_c = √(GM/r) = ${om.vCircular} · v_esc = √(2GM/r) = ${om.vEscape}`;
+    m1Label.textContent = 'v_c'; m1Val.textContent = `${om.vCircular}`;
+    m2Label.textContent = 'v_esc'; m2Val.textContent = `${om.vEscape}`;
+    m3Label.textContent = 'Energía ε'; m3Val.textContent = `${om.specificEnergy}`;
+    panelReadout.textContent = om.labelEs;
+    panelGuide.textContent = 'Ajusta GM y v₀ y pulsa "Lanzar Órbita" para pasar de órbita circular a elíptica o velocidad de escape.';
+    hudTelemetry.textContent = `${om.regime.toUpperCase()} · v₀=${state.keplerV0}`;
+    statusLine.textContent = `3B Gravitación: ${om.labelEs}.`;
+  }
+}
+
+function selectExperiment(expId) {
+  state.exp = expId;
+  for (const [k, g] of Object.entries(groups)) g.visible = k === expId;
+  for (const id of Object.keys(groups)) {
+    document.getElementById(`ctrl-${id}`).classList.toggle('hidden', id !== expId);
+  }
+  subTabsEl.querySelectorAll('.sub-btn').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.exp === expId)));
+
+  const cams = {
+    'bio-dna': [0, 0.8, 19.5],
+    'bio-neuron': [1.2, 3.8, 18.5],
+    'chem-vsepr': [0, 1.2, 8.2],
+    'chem-kinetics': [6.5, 4.5, 11.5],
+    'phys-waves': [0, 10.5, 14.5],
+    'phys-kepler': [0, 14.5, 16.5],
+  };
+  state.camTarget.set(...cams[expId]);
+  state.camLook.set(0, 0, 0);
+  state.movingCam = true;
+  renderQuiz(expId);
+  syncPanel();
+}
+
+function selectDiscipline(disc) {
+  state.disc = disc;
+  document.querySelectorAll('.tab-btn').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.disc === disc)));
+  subTabsEl.innerHTML = '';
+  for (const item of EXPERIMENTS[disc]) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'sub-btn';
+    btn.dataset.exp = item.id;
+    btn.textContent = item.label;
+    btn.addEventListener('click', () => selectExperiment(item.id));
+    subTabsEl.appendChild(btn);
+  }
+  selectExperiment(EXPERIMENTS[disc][0].id);
+}
+
+// Wire Events
+document.querySelectorAll('.tab-btn').forEach((b) => b.addEventListener('click', () => selectDiscipline(b.dataset.disc)));
+
+document.getElementById('dna-gene').addEventListener('change', (e) => {
+  state.geneId = e.target.value;
+  state.dnaSeq = getGenePreset(state.geneId).sequence;
+  state.dnaMutIdx = -1;
+  rebuildDna();
+  syncPanel();
+});
+document.getElementById('dna-transcribe').addEventListener('click', (e) => {
+  state.dnaTranscribing = !state.dnaTranscribing;
+  state.dnaProg = 0;
+  e.currentTarget.dataset.active = String(state.dnaTranscribing);
+});
+document.getElementById('dna-mutate').addEventListener('click', () => {
+  const idx = state.dnaMutCursor % (state.dnaSeq.length - 3);
+  state.dnaMutCursor = idx + 3;
+  const res = applyPointMutation(state.dnaSeq, idx);
+  state.dnaSeq = res.mutatedSequence;
+  state.dnaMutIdx = res.index;
+  rebuildDna();
+  syncPanel();
+  panelReadout.textContent = res.explanationEs;
+});
+document.getElementById('dna-reset').addEventListener('click', () => {
+  state.dnaSeq = getGenePreset(state.geneId).sequence;
+  state.dnaMutIdx = -1;
+  state.dnaTranscribing = false;
+  rebuildDna();
+  syncPanel();
 });
 
-// Physics Events
-const physFreq = document.getElementById('phys-freq');
-const physAmp = document.getElementById('phys-amp');
-const physPhase = document.getElementById('phys-phase');
-physFreq.addEventListener('input', () => {
-  state.physParams.frequency = Number(physFreq.value);
-  document.getElementById('phys-freq-val').textContent = state.physParams.frequency.toFixed(1);
-  syncPanelForLab();
+document.getElementById('neuron-fire').addEventListener('click', () => {
+  state.impulseActive = true;
+  state.impulseT = 0;
+  state.synapseProg = 0;
 });
-physAmp.addEventListener('input', () => {
-  state.physParams.amplitude = Number(physAmp.value);
-  document.getElementById('phys-amp-val').textContent = state.physParams.amplitude.toFixed(2);
-});
-physPhase.addEventListener('input', () => {
-  state.physParams.phaseOffset = Number(physPhase.value);
-  const deg = Math.round((state.physParams.phaseOffset * 180) / Math.PI);
-  document.getElementById('phys-phase-val').textContent = `${deg}°`;
-  syncPanelForLab();
+document.getElementById('neuron-demyelin').addEventListener('click', (e) => {
+  state.demyelinated = !state.demyelinated;
+  e.currentTarget.dataset.active = String(state.demyelinated);
+  e.currentTarget.textContent = state.demyelinated ? 'Restaurar Mielina' : 'Simular Desmielinización';
+  syncPanel();
 });
 
-// Reel & Panel Events
+document.querySelectorAll('.mol-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    state.molId = btn.dataset.mol;
+    document.querySelectorAll('.mol-btn').forEach((b) => {
+      b.classList.toggle('btn-solid', b === btn);
+      b.classList.toggle('btn-quiet', b !== btn);
+    });
+    rebuildVsepr(state.molId);
+    syncPanel();
+  });
+});
+document.getElementById('chem-temp').addEventListener('input', (e) => {
+  state.chemTempK = Number(e.target.value);
+  document.getElementById('chem-temp-val').textContent = `${state.chemTempK} K`;
+  syncPanel();
+});
+
+document.getElementById('kin-catalyst').addEventListener('click', (e) => {
+  state.catalyzed = !state.catalyzed;
+  e.currentTarget.dataset.active = String(state.catalyzed);
+  catalystRing.visible = state.catalyzed;
+  syncPanel();
+});
+document.getElementById('kin-temp').addEventListener('input', (e) => {
+  state.kinTempK = Number(e.target.value);
+  document.getElementById('kin-temp-val').textContent = `${state.kinTempK} K`;
+  syncPanel();
+});
+document.getElementById('kin-reset').addEventListener('click', () => {
+  resetKinetics();
+  syncPanel();
+});
+
+for (const [id, key, fmt] of [
+  ['phys-freq', 'frequency', (v) => `${v.toFixed(1)} Hz`],
+  ['phys-amp', 'amplitude', (v) => v.toFixed(2)],
+  ['phys-phase', 'phaseOffset', (v) => `${Math.round((v * 180) / Math.PI)}°`],
+  ['phys-sep', 'sourceSeparation', (v) => `${v.toFixed(1)} m`],
+]) {
+  document.getElementById(id).addEventListener('input', (e) => {
+    const v = Number(e.target.value);
+    state.waveParams[key] = v;
+    document.getElementById(`${id}-val`).textContent = fmt(v);
+    syncPanel();
+  });
+}
+
+document.getElementById('kep-mass').addEventListener('input', (e) => {
+  state.keplerGm = Number(e.target.value);
+  document.getElementById('kep-mass-val').textContent = String(state.keplerGm);
+  syncPanel();
+});
+document.getElementById('kep-vel').addEventListener('input', (e) => {
+  state.keplerV0 = Number(e.target.value);
+  document.getElementById('kep-vel-val').textContent = state.keplerV0.toFixed(2);
+  syncPanel();
+});
+document.getElementById('kep-launch').addEventListener('click', () => {
+  launchKepler();
+  syncPanel();
+});
+
 document.getElementById('btn-reel').addEventListener('click', (e) => {
   const active = document.body.classList.toggle('reel-mode');
   e.currentTarget.querySelector('span').textContent = active ? 'Salir 9:16' : 'Reel 9:16';
@@ -452,71 +734,116 @@ function resize() {
 }
 window.addEventListener('resize', resize);
 
-// Init
-rebuildBio();
-rebuildChem(state.chemMolId);
-syncPanelForLab();
+// Boot
+rebuildDna();
+rebuildVsepr(state.molId);
+resetKinetics();
+launchKepler();
+selectDiscipline('bio');
 resize();
 
 const clock = new THREE.Clock();
-let lastBioBucket = -1;
+let lastDnaBucket = -1;
 
 function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
   const t = clock.elapsedTime;
 
-  if (state.transitioningCam) {
+  if (state.movingCam) {
     const k = 1 - Math.exp(-dt * 5);
-    camera.position.lerp(state.cameraTargetPos, k);
-    controls.target.lerp(state.cameraLookAt, k);
-    if (camera.position.distanceTo(state.cameraTargetPos) < 0.08) {
-      state.transitioningCam = false;
-    }
+    camera.position.lerp(state.camTarget, k);
+    controls.target.lerp(state.camLook, k);
+    if (camera.position.distanceTo(state.camTarget) < 0.08) state.movingCam = false;
   }
 
-  if (state.activeLab === 'bio') {
-    if (state.bioPlaying) bioGroup.rotation.y += dt * 0.36;
-    if (state.bioTranscribing) {
-      state.bioProgress = Math.min(bioPairs.length + 2, state.bioProgress + dt * 2.8);
-    } else {
-      state.bioProgress = Math.max(0, state.bioProgress - dt * 5.5);
-    }
+  if (state.exp === 'bio-dna') {
+    groups['bio-dna'].rotation.y += dt * 0.34;
+    state.dnaProg = state.dnaTranscribing
+      ? Math.min(dnaPairs.length + 2, state.dnaProg + dt * 2.8)
+      : Math.max(0, state.dnaProg - dt * 5.5);
     let anySep = false;
-    for (const n of bioPairs) {
-      const dist = state.bioProgress - n.index;
-      const bubble = state.bioTranscribing ? Math.max(0, Math.min(1, 1 - Math.abs(dist - 1.2) / 4.2)) : 0;
+    for (const n of dnaPairs) {
+      const dist = state.dnaProg - n.index;
+      const bubble = state.dnaTranscribing ? Math.max(0, Math.min(1, 1 - Math.abs(dist - 1.2) / 4.2)) : 0;
       n.sep = THREE.MathUtils.lerp(n.sep, bubble * 1.4, 1 - Math.exp(-dt * 7));
       if (n.sep > 0.02) anySep = true;
       n.left.position.x = -n.sep;
       n.right.position.x = n.sep;
-      n.mrna.visible = state.bioTranscribing && dist > 0.2;
+      n.mrna.visible = state.dnaTranscribing && dist > 0.2;
       if (n.mrna.visible) {
-        const drift = Math.min(2.4, dist * 0.26);
-        n.mrna.position.set(drift, Math.sin(t * 2.2 + n.index * 0.5) * 0.07, 0.8 + drift * 0.3);
+        const drift = Math.min(2.3, dist * 0.24);
+        n.mrna.position.set(drift, Math.sin(t * 2.2 + n.index * 0.5) * 0.07, 0.8 + drift * 0.28);
       }
     }
-    const bucket = Math.round(state.bioProgress * 4);
-    if (anySep || bucket !== lastBioBucket) {
-      lastBioBucket = bucket;
-      updateBioTubes();
-    }
-  } else if (state.activeLab === 'chem') {
-    chemGroup.rotation.y += dt * 0.32;
-    for (const a of chemAtomMeshes) {
-      if (state.chemVibrate) {
-        const j = 0.085;
-        a.mesh.position.set(
-          a.basePos.x + Math.sin(t * 18 + a.phase) * j,
-          a.basePos.y + Math.cos(t * 21 + a.phase) * j,
-          a.basePos.z + Math.sin(t * 16 - a.phase) * j,
-        );
+    const bucket = Math.round(state.dnaProg * 4);
+    if (anySep || bucket !== lastDnaBucket) { lastDnaBucket = bucket; updateDnaTubes(); }
+  } else if (state.exp === 'bio-neuron') {
+    groups['bio-neuron'].rotation.y += dt * 0.12;
+    state.myelinFactor = THREE.MathUtils.lerp(state.myelinFactor, state.demyelinated ? 0.25 : 1.0, 1 - Math.exp(-dt * 5));
+    myelinMat.opacity = 0.2 + state.myelinFactor * 0.72;
+    for (const seg of myelinSegs) seg.scale.set(1, state.myelinFactor, state.myelinFactor);
+    let mv = -70;
+    if (state.impulseActive) {
+      state.impulseT += dt * (state.demyelinated ? 0.25 : 0.72);
+      if (state.impulseT <= 1.0) {
+        impulseBall.visible = true;
+        impulseBall.position.copy(axonCurve.getPoint(state.impulseT));
+        mv = membranePotentialMv(state.impulseT, state.demyelinated);
       } else {
-        a.mesh.position.lerp(a.basePos, 1 - Math.exp(-dt * 8));
+        impulseBall.visible = false;
+        state.synapseProg += dt * 1.4;
+        for (const v of vesicles) {
+          const loc = Math.max(0, Math.min(1, (state.synapseProg - v.delay) / 0.65));
+          v.mesh.visible = loc > 0 && loc < 1;
+          if (v.mesh.visible) {
+            v.mesh.position.set(THREE.MathUtils.lerp(6.8, 7.9, loc), v.sy * loc, v.sz * loc);
+          }
+        }
+        if (state.synapseProg >= 1.1) { state.impulseActive = false; vesicles.forEach((v) => { v.mesh.visible = false; }); }
       }
     }
+    plotValue.textContent = `${Math.round(mv) > 0 ? '+' : ''}${Math.round(mv)} mV`;
+    panelReadout.textContent = classifyPhase(state.impulseActive ? Math.min(1, state.impulseT) : 0).ionEs;
+    drawOscilloscope(mv);
+  } else if (state.exp === 'chem-vsepr') {
+    groups['chem-vsepr'].rotation.y += dt * 0.3;
+    const amp = Math.max(0, (state.chemTempK - 100) / 700) * 0.14;
+    for (const a of chemAtoms) {
+      a.mesh.position.set(
+        a.base.x + Math.sin(t * 20 + a.ph) * amp,
+        a.base.y + Math.cos(t * 23 + a.ph) * amp,
+        a.base.z + Math.sin(t * 17 - a.ph) * amp,
+      );
+    }
+  } else if (state.exp === 'chem-kinetics') {
+    const speedScale = Math.sqrt(state.kinTempK / 300);
+    const prob = state.catalyzed ? 0.032 * speedScale : 0.0025 * speedScale;
+    catalystRing.rotation.y += dt * 0.7;
+    for (const p of kinParticles) {
+      p.mesh.position.addScaledVector(p.vel, dt * speedScale);
+      if (Math.abs(p.mesh.position.x) > 3.7) p.vel.x *= -1;
+      if (Math.abs(p.mesh.position.y) > 2.7) p.vel.y *= -1;
+      if (Math.abs(p.mesh.position.z) > 2.7) p.vel.z *= -1;
+      if (!p.reacted && Math.random() < prob) {
+        p.reacted = true;
+        p.mat.color.setHex(0x34d399);
+        p.mat.emissive.setHex(0x34d399);
+        state.reactedCount++;
+        m3Val.textContent = `${state.reactedCount}/32`;
+      }
+    }
+  } else if (state.exp === 'phys-waves') {
+    updateWaves(t);
   } else {
-    updateWaveMesh(t);
+    const step = stepKeplerOrbit(state.satPos, state.satVel, state.keplerGm, dt * 1.2);
+    state.satPos = step.pos;
+    state.satVel = step.vel;
+    satMesh.position.set(step.pos.x, step.pos.y, step.pos.z);
+    state.trailPts.push(new THREE.Vector3(step.pos.x, step.pos.y, step.pos.z));
+    if (state.trailPts.length > 260) state.trailPts.shift();
+    trailGeo.setFromPoints(state.trailPts);
+    if (Math.hypot(step.pos.x, step.pos.z) > 26) launchKepler();
   }
 
   controls.update();

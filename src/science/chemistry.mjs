@@ -1,8 +1,9 @@
-/** Pure VSEPR molecular geometry data & validation for 3D Chemistry Lab. */
+/** Pure VSEPR molecular geometry, dipole moment & Arrhenius kinetics / catalysis model. */
 
 export const ELEMENT_SPECS = Object.freeze({
   H: { nameEs: 'Hidrógeno', color: 0xf8fafc, radius: 0.32, mass: 1.008 },
   C: { nameEs: 'Carbono', color: 0x475569, radius: 0.56, mass: 12.011 },
+  N: { nameEs: 'Nitrógeno', color: 0x3b82f6, radius: 0.54, mass: 14.007 },
   O: { nameEs: 'Oxígeno', color: 0xef4444, radius: 0.52, mass: 15.999 },
 });
 
@@ -33,10 +34,12 @@ export const MOLECULES = Object.freeze({
     id: 'H2O',
     formula: 'H₂O',
     nameEs: 'Agua',
-    geometryEs: 'Angular (VSEPR AX₂E₂)',
+    geometryEs: 'Angular (AX₂E₂)',
+    hybridization: 'sp³',
     bondAngleDeg: 104.5,
+    dipoleDebye: 1.85,
     polar: true,
-    summaryEs: 'Dos pares solitarios en el oxígeno comprimen el ángulo H-O-H a 104.5°, generando una molécula fuertemente polar.',
+    summaryEs: 'Dos pares solitarios en el oxígeno comprimen el ángulo H-O-H a 104.5°, generando un dipolo fuerte (1.85 D).',
     atoms: [
       { element: 'O', pos: [0, 0.35, 0] },
       { element: 'H', pos: [-1.18, -0.56, 0] },
@@ -51,10 +54,12 @@ export const MOLECULES = Object.freeze({
     id: 'CO2',
     formula: 'CO₂',
     nameEs: 'Dióxido de carbono',
-    geometryEs: 'Lineal (VSEPR AX₂)',
+    geometryEs: 'Lineal (AX₂)',
+    hybridization: 'sp',
     bondAngleDeg: 180.0,
+    dipoleDebye: 0.0,
     polar: false,
-    summaryEs: 'Dos dobles enlaces simétricos a 180° cancelan sus dipolos: molécula apolar clave en el ciclo del carbono.',
+    summaryEs: 'Dos dobles enlaces simétricos a 180° cancelan sus dipolos: momento dipolar neto 0.00 D.',
     atoms: [
       { element: 'C', pos: [0, 0, 0] },
       { element: 'O', pos: [-1.75, 0, 0] },
@@ -69,10 +74,12 @@ export const MOLECULES = Object.freeze({
     id: 'CH4',
     formula: 'CH₄',
     nameEs: 'Metano',
-    geometryEs: 'Tetraédrica (VSEPR AX₄)',
+    geometryEs: 'Tetraédrica (AX₄)',
+    hybridization: 'sp³',
     bondAngleDeg: 109.5,
+    dipoleDebye: 0.0,
     polar: false,
-    summaryEs: 'Cuatro enlaces C-H equidistantes a 109.5° en simetría tetraédrica perfecta; molécula completamente apolar.',
+    summaryEs: 'Cuatro enlaces C-H equidistantes a 109.5° en simetría tetraédrica perfecta; molécula apolar (0.00 D).',
     atoms: [
       { element: 'C', pos: [0, 0, 0] },
       { element: 'H', pos: [1.05, 1.05, 1.05] },
@@ -87,14 +94,38 @@ export const MOLECULES = Object.freeze({
       { from: 0, to: 4, order: 1 },
     ],
   },
+  NH3: {
+    id: 'NH3',
+    formula: 'NH₃',
+    nameEs: 'Amoníaco',
+    geometryEs: 'Piramidal trigonal (AX₃E)',
+    hybridization: 'sp³',
+    bondAngleDeg: 107.0,
+    dipoleDebye: 1.47,
+    polar: true,
+    summaryEs: 'Un par solitario en el nitrógeno cierra los ángulos H-N-H a 107°, produciendo polaridad neta (1.47 D).',
+    atoms: [
+      { element: 'N', pos: [0, 0.48, 0] },
+      { element: 'H', pos: [1.08, -0.32, 0] },
+      { element: 'H', pos: [-0.54, -0.32, 0.94] },
+      { element: 'H', pos: [-0.54, -0.32, -0.94] },
+    ],
+    bonds: [
+      { from: 0, to: 1, order: 1 },
+      { from: 0, to: 2, order: 1 },
+      { from: 0, to: 3, order: 1 },
+    ],
+  },
   C6H6: {
     id: 'C6H6',
     formula: 'C₆H₆',
     nameEs: 'Benceno',
-    geometryEs: 'Anillo plano hexagonal (sp²)',
+    geometryEs: 'Hexagonal plana (aromática)',
+    hybridization: 'sp²',
     bondAngleDeg: 120.0,
+    dipoleDebye: 0.0,
     polar: false,
-    summaryEs: 'Anillo aromático plano de 6 carbonos a 120° con electrones pi deslocalizados que le otorgan alta estabilidad.',
+    summaryEs: 'Anillo plano de 6 carbonos sp² a 120° con electrones pi deslocalizados; simetría total (0.00 D).',
     atoms: benzene.atoms,
     bonds: benzene.bonds,
   },
@@ -110,4 +141,29 @@ export function molarMass(id) {
   const mol = getMolecule(id);
   const sum = mol.atoms.reduce((acc, a) => acc + ELEMENT_SPECS[a.element].mass, 0);
   return Math.round(sum * 100) / 100;
+}
+
+// ─── Kinetics & Catalysis (Arrhenius) ─────────────────────────────────────────
+const R_KJ_MOL_K = 0.008314462618;
+
+export function activationBarrierKj(catalyzed = false) {
+  return catalyzed ? 42 : 85;
+}
+
+/** Normalized relative reaction rate k(T, Ea) scaled for real-time visualization. */
+export function relativeReactionRate(tempK, catalyzed = false) {
+  const T = Math.max(150, Number(tempK) || 300);
+  const ea = activationBarrierKj(catalyzed);
+  const ref = Math.exp(-85 / (R_KJ_MOL_K * 300));
+  const val = Math.exp(-ea / (R_KJ_MOL_K * T));
+  return Math.round((val / ref) * 100) / 100;
+}
+
+/** Exothermic reaction coordinate profile E(x) in kJ/mol for x in [0, 1]. */
+export function reactionEnergyProfile(x, catalyzed = false) {
+  const u = Math.max(0, Math.min(1, Number(x) || 0));
+  const ea = activationBarrierKj(catalyzed);
+  const baseline = 20 * (1 - u) + -15 * u; // ΔH = -35 kJ/mol
+  const bell = Math.exp(-((u - 0.45) ** 2) / 0.032) * ea;
+  return baseline + bell;
 }

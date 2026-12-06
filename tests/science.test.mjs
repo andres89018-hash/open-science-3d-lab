@@ -1,48 +1,113 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { getMolecule, molarMass } from '../src/science/chemistry.mjs';
-import { applyPointMutation, buildDnaModel, complementBase } from '../src/science/genetics.mjs';
-import { interferenceType, waveHeightAt } from '../src/science/physics.mjs';
+import {
+  activationBarrierKj,
+  getMolecule,
+  molarMass,
+  reactionEnergyProfile,
+  relativeReactionRate,
+} from '../src/science/chemistry.mjs';
+import {
+  applyPointMutation,
+  buildDnaModel,
+  complementBase,
+  formatAminoAcidChain,
+  getGenePreset,
+} from '../src/science/genetics.mjs';
+import { CONDUCTION_MS, classifyPhase, conductionMetrics, membranePotentialMv } from '../src/science/neuron.mjs';
+import { interferenceType, orbitalMetrics, stepKeplerOrbit, waveHeightAt, wavelengthMeters } from '../src/science/physics.mjs';
 
-test('Biology: DNA pairing, mRNA transcription (T->U), and point mutation classification', () => {
-  assert.equal(complementBase('A'), 'T');
-  assert.equal(complementBase('C'), 'G');
-  const model = buildDnaModel('ATGGCTTAG');
-  assert.equal(model.mrna, 'AUGGCUUAG');
-  const nonsense = applyPointMutation('ATGTACTAG', 5, 'G');
-  assert.equal(nonsense.impactType, 'nonsense');
-  assert.equal(nonsense.mutatedAa, 'STOP');
+test('1A Biology: real gene presets (GFP, INSULINA, HEMOGLOBINA) translate cleanly', () => {
+  for (const id of ['GFP', 'INSULINA', 'HEMOGLOBINA']) {
+    const g = getGenePreset(id);
+    const model = buildDnaModel(g.sequence);
+    assert.ok(model.mrna.startsWith('AUG'));
+    assert.ok(formatAminoAcidChain(model.mrna).startsWith('Met-'));
+  }
 });
 
-test('Chemistry: VSEPR geometries, polarity, bond angles, and molar masses', () => {
+test('1A Biology: DNA pairing and point mutation classification (sickle-cell Glu->Val)', () => {
+  assert.equal(complementBase('A'), 'T');
+  const hbb = getGenePreset('HEMOGLOBINA').sequence;
+  // Position 19 (0-based) is A in GAG (codon 7: index 18..20) -> T gives GUG (Val)
+  const mut = applyPointMutation(hbb, 19, 'T');
+  assert.equal(mut.impactType, 'missense');
+  assert.equal(mut.originalAa, 'Glu');
+  assert.equal(mut.mutatedAa, 'Val');
+});
+
+test('1B Biology: Neuron action potential traverses -70mV -> -55mV -> +40mV -> -80mV -> -70mV', () => {
+  assert.equal(membranePotentialMv(0), -70);
+  assert.equal(Math.round(membranePotentialMv(0.12)), -55);
+  assert.equal(Math.round(membranePotentialMv(0.34)), 40);
+  assert.equal(Math.round(membranePotentialMv(0.72)), -80);
+  assert.equal(classifyPhase(0.25).id, 'depolarization');
+});
+
+test('1B Biology: Demyelination drops conduction speed and peak voltage', () => {
+  assert.equal(conductionMetrics(false).speedMs, CONDUCTION_MS.MYELINATED);
+  assert.equal(conductionMetrics(true).speedMs, CONDUCTION_MS.DEMYELINATED);
+  assert.ok(membranePotentialMv(0.34, true) < membranePotentialMv(0.34, false));
+});
+
+test('2A Chemistry: VSEPR geometries, hybridization, and dipole moments for 5 molecules', () => {
   const h2o = getMolecule('H2O');
-  assert.equal(h2o.bondAngleDeg, 104.5);
-  assert.equal(h2o.polar, true);
+  assert.equal(h2o.hybridization, 'sp³');
+  assert.equal(h2o.dipoleDebye, 1.85);
   assert.equal(molarMass('H2O'), 18.02);
 
-  const co2 = getMolecule('CO2');
-  assert.equal(co2.bondAngleDeg, 180.0);
-  assert.equal(co2.polar, false);
+  const nh3 = getMolecule('NH3');
+  assert.equal(nh3.bondAngleDeg, 107.0);
+  assert.equal(nh3.polar, true);
+  assert.equal(molarMass('NH3'), 17.03);
 
-  const ch4 = getMolecule('CH4');
-  assert.equal(ch4.bondAngleDeg, 109.5);
-  assert.equal(ch4.atoms.length, 5);
-
-  const c6h6 = getMolecule('C6H6');
-  assert.equal(c6h6.atoms.length, 12);
-  assert.equal(c6h6.bonds.length, 12);
+  assert.equal(getMolecule('CO2').hybridization, 'sp');
+  assert.equal(getMolecule('CH4').dipoleDebye, 0.0);
+  assert.equal(getMolecule('C6H6').hybridization, 'sp²');
 });
 
-test('Physics: wave superposition constructive vs destructive interference at midpoint', () => {
+test('2B Chemistry: Catalyst lowers activation barrier and accelerates Arrhenius rate', () => {
+  assert.ok(activationBarrierKj(true) < activationBarrierKj(false));
+  const rateUncat = relativeReactionRate(300, false);
+  const rateCat = relativeReactionRate(300, true);
+  assert.ok(rateCat > rateUncat * 10);
+});
+
+test('2B Chemistry: Reaction energy profile peaks lower with catalyst', () => {
+  const peakUncat = reactionEnergyProfile(0.45, false);
+  const peakCat = reactionEnergyProfile(0.45, true);
+  assert.ok(peakCat < peakUncat);
+  assert.ok(reactionEnergyProfile(1, false) < reactionEnergyProfile(0, false));
+});
+
+test('3A Physics: Wavelength formula lambda = v / f', () => {
+  assert.equal(wavelengthMeters(3.2, 1.6), 2.0);
+  assert.equal(wavelengthMeters(4.0, 2.0), 2.0);
+});
+
+test('3A Physics: Wave superposition constructive vs destructive interference', () => {
   assert.equal(interferenceType(0).id, 'constructive');
   assert.equal(interferenceType(Math.PI).id, 'destructive');
+  const hDestr = Math.abs(
+    waveHeightAt(0, 0, 0.4, { frequency: 1.5, amplitude: 1.0, phaseOffset: Math.PI, sourceSeparation: 4 }),
+  );
+  assert.ok(hDestr < 1e-9);
+});
 
-  const hConstructive = Math.abs(
-    waveHeightAt(0, 0, 0.35, { frequency: 1.5, amplitude: 1.0, phaseOffset: 0, sourceSeparation: 4 }),
-  );
-  const hDestructive = Math.abs(
-    waveHeightAt(0, 0, 0.35, { frequency: 1.5, amplitude: 1.0, phaseOffset: Math.PI, sourceSeparation: 4 }),
-  );
-  assert.ok(hConstructive > 0.1);
-  assert.ok(hDestructive < 1e-9);
+test('3B Physics: Kepler orbital regimes (circular, elliptical, escape) and symplectic step', () => {
+  const gm = 36;
+  const r0 = 6;
+  const circ = orbitalMetrics(gm, r0, Math.sqrt(gm / r0));
+  assert.equal(circ.regime, 'circular');
+  assert.ok(circ.specificEnergy < 0);
+
+  const ell = orbitalMetrics(gm, r0, Math.sqrt(gm / r0) * 1.2);
+  assert.equal(ell.regime, 'elliptical');
+
+  const esc = orbitalMetrics(gm, r0, Math.sqrt((2 * gm) / r0) * 1.05);
+  assert.equal(esc.regime, 'escape');
+  assert.ok(esc.specificEnergy > 0);
+
+  const next = stepKeplerOrbit({ x: 6, y: 0, z: 0 }, { x: 0, y: 0, z: circ.vCircular }, gm, 0.05);
+  assert.ok(Math.hypot(next.pos.x, next.pos.z) > 5.8 && Math.hypot(next.pos.x, next.pos.z) < 6.2);
 });

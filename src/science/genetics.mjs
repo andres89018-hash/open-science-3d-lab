@@ -1,35 +1,44 @@
-/** Pure DNA base-pairing, mRNA transcription, translation & point-mutation logic. */
+/** Pure DNA base-pairing, real gene presets, mRNA transcription, translation & point-mutation logic. */
 
-export const DEFAULT_CODING_SEQUENCE = 'ATGGCTAGCTACGAACAGTAG'; // 21 nt = 7 codons (Met..STOP)
-
-export const DNA_COMPLEMENT = Object.freeze({
-  A: 'T',
-  T: 'A',
-  C: 'G',
-  G: 'C',
+export const GENE_PRESETS = Object.freeze({
+  GFP: {
+    id: 'GFP',
+    nameEs: 'GFP (Proteína Verde Fluorescente)',
+    sequence: 'ATGAGCAAAGGAGAAGAACTTTTC',
+    noteEs: 'Fragmento inicial del gen GFP (Aequorea victoria) usado como marcador fluorescente en biología celular.',
+  },
+  INSULINA: {
+    id: 'INSULINA',
+    nameEs: 'Insulina Humana (INS)',
+    sequence: 'ATGGCCCTGTGGATGCGCCTCCTG',
+    noteEs: 'Inicio del péptido señal de la preproinsulina humana, clave en la regulación de glucosa.',
+  },
+  HEMOGLOBINA: {
+    id: 'HEMOGLOBINA',
+    nameEs: 'Hemoglobina Beta (HBB)',
+    sequence: 'ATGGTGCACCTGACTCCTGAGGAG',
+    noteEs: 'Inicio de la cadena beta-globina; el codón 6 (GAG→GUG) es el sitio clásico de la anemia falciforme.',
+  },
 });
 
-/** Template strand (3'->5') to mRNA (5'->3'): A->U, T->A, C->G, G->C. */
-export const TEMPLATE_TO_MRNA = Object.freeze({
-  A: 'U',
-  T: 'A',
-  C: 'G',
-  G: 'C',
-});
+export const DEFAULT_CODING_SEQUENCE = GENE_PRESETS.GFP.sequence;
+
+export const DNA_COMPLEMENT = Object.freeze({ A: 'T', T: 'A', C: 'G', G: 'C' });
+export const TEMPLATE_TO_MRNA = Object.freeze({ A: 'U', T: 'A', C: 'G', G: 'C' });
 
 export const BASE_COLORS = Object.freeze({
-  A: 0x22d3ee, // Adenina (cyan)
-  T: 0xf59e0b, // Timina (amber)
-  C: 0x818cf8, // Citosina (indigo)
-  G: 0x34d399, // Guanina (emerald)
-  U: 0xf43f5e, // Uracilo (rose)
-  MUTATION: 0xef4444, // Mutación (red)
+  A: 0x22d3ee,
+  T: 0xf59e0b,
+  C: 0x818cf8,
+  G: 0x34d399,
+  U: 0xf43f5e,
+  MUTATION: 0xef4444,
 });
 
 const CODON_TABLE = Object.freeze({
   UUU: 'Phe', UUC: 'Phe', UUA: 'Leu', UUG: 'Leu',
   CUU: 'Leu', CUC: 'Leu', CUA: 'Leu', CUG: 'Leu',
-  AUU: 'Ile', AUC: 'Ile', AUA: 'Ile', AUG: 'Met (Inicio)',
+  AUU: 'Ile', AUC: 'Ile', AUA: 'Ile', AUG: 'Met',
   GUU: 'Val', GUC: 'Val', GUA: 'Val', GUG: 'Val',
   UCU: 'Ser', UCC: 'Ser', UCA: 'Ser', UCG: 'Ser',
   CCU: 'Pro', CCC: 'Pro', CCA: 'Pro', CCG: 'Pro',
@@ -45,24 +54,28 @@ const CODON_TABLE = Object.freeze({
   GGU: 'Gly', GGC: 'Gly', GGA: 'Gly', GGG: 'Gly',
 });
 
+export function getGenePreset(id) {
+  const g = GENE_PRESETS[String(id ?? '').toUpperCase()];
+  if (!g) throw new Error(`Gen desconocido: "${id}"`);
+  return g;
+}
+
 export function normalizeDnaSequence(seq) {
   const clean = String(seq ?? '').toUpperCase().replace(/\s+/g, '');
   if (!clean || /[^ATCG]/.test(clean)) {
-    throw new Error(`Secuencia de ADN inválida: "${seq}". Solo se permiten A, T, C, G.`);
+    throw new Error(`Secuencia de ADN inválida: "${seq}".`);
   }
   return clean;
 }
 
 export function complementBase(base) {
-  const b = String(base ?? '').toUpperCase();
-  const comp = DNA_COMPLEMENT[b];
+  const comp = DNA_COMPLEMENT[String(base ?? '').toUpperCase()];
   if (!comp) throw new Error(`Base de ADN inválida: "${base}"`);
   return comp;
 }
 
 export function transcribeTemplateBase(templateBase) {
-  const b = String(templateBase ?? '').toUpperCase();
-  const rna = TEMPLATE_TO_MRNA[b];
+  const rna = TEMPLATE_TO_MRNA[String(templateBase ?? '').toUpperCase()];
   if (!rna) throw new Error(`Base molde inválida: "${templateBase}"`);
   return rna;
 }
@@ -74,7 +87,6 @@ export function hydrogenBondCount(base) {
   throw new Error(`Base inválida: "${base}"`);
 }
 
-/** Builds paired DNA strands + corresponding mRNA sequence from 5'->3' coding strand. */
 export function buildDnaModel(codingSeq = DEFAULT_CODING_SEQUENCE) {
   const coding = normalizeDnaSequence(codingSeq);
   const pairs = [];
@@ -86,44 +98,38 @@ export function buildDnaModel(codingSeq = DEFAULT_CODING_SEQUENCE) {
     const r = transcribeTemplateBase(t);
     template += t;
     mrna += r;
-    pairs.push({
-      index: i,
-      coding: c,
-      template: t,
-      mrna: r,
-      hydrogenBonds: hydrogenBondCount(c),
-    });
+    pairs.push({ index: i, coding: c, template: t, mrna: r, hydrogenBonds: hydrogenBondCount(c) });
   }
   return { coding, template, mrna, pairs };
 }
 
 export function translateCodon(codon) {
-  const c = String(codon ?? '').toUpperCase();
-  return CODON_TABLE[c] ?? '???';
+  return CODON_TABLE[String(codon ?? '').toUpperCase()] ?? '???';
 }
 
 export function translateMrna(mrnaSeq) {
   const clean = String(mrnaSeq ?? '').toUpperCase().replace(/\s+/g, '');
-  const aminoAcids = [];
+  const chain = [];
   for (let i = 0; i + 3 <= clean.length; i += 3) {
     const codon = clean.slice(i, i + 3);
-    aminoAcids.push({ codon, aa: translateCodon(codon) });
+    chain.push({ codon, aa: translateCodon(codon) });
   }
-  return aminoAcids;
+  return chain;
 }
 
-/** Introduces a point mutation on the coding strand and explains its biological impact in Spanish. */
+export function formatAminoAcidChain(mrnaSeq) {
+  return translateMrna(mrnaSeq).map((c) => c.aa).join('-');
+}
+
 export function applyPointMutation(codingSeq, index, forcedBase) {
   const clean = normalizeDnaSequence(codingSeq);
   if (!Number.isInteger(index) || index < 0 || index >= clean.length) {
-    throw new RangeError(`Índice de mutación fuera de rango: ${index}`);
+    throw new RangeError(`Índice fuera de rango: ${index}`);
   }
   const originalBase = clean[index];
   const alternatives = ['A', 'T', 'C', 'G'].filter((b) => b !== originalBase);
   const newBase = forcedBase ? normalizeDnaSequence(forcedBase)[0] : alternatives[index % alternatives.length];
-  if (newBase === originalBase) {
-    throw new Error('La nueva base debe ser distinta a la base original.');
-  }
+  if (newBase === originalBase) throw new Error('La nueva base debe diferir de la original.');
 
   const mutatedSequence = clean.slice(0, index) + newBase + clean.slice(index + 1);
   const before = buildDnaModel(clean);
@@ -139,13 +145,13 @@ export function applyPointMutation(codingSeq, index, forcedBase) {
   let explanationEs = '';
   if (originalAa === mutatedAa) {
     impactType = 'silent';
-    explanationEs = `Mutación silenciosa en posición ${index + 1} (${originalBase}→${newBase}): el codón cambia de ${originalCodon} a ${mutatedCodon}, pero ambos codifican ${mutatedAa}. La proteína final no cambia.`;
+    explanationEs = `Mutación silenciosa (pos ${index + 1}, ${originalBase}→${newBase}): ${originalCodon}→${mutatedCodon} mantiene ${mutatedAa}.`;
   } else if (mutatedAa === 'STOP') {
     impactType = 'nonsense';
-    explanationEs = `Mutación sin sentido (STOP prematuro) en posición ${index + 1} (${originalBase}→${newBase}): el codón ${originalCodon} (${originalAa}) pasa a ${mutatedCodon} (STOP), cortando la proteína antes de tiempo.`;
+    explanationEs = `Mutación sin sentido (pos ${index + 1}, ${originalBase}→${newBase}): ${originalCodon} (${originalAa}) pasa a ${mutatedCodon} (STOP prematuro).`;
   } else {
     impactType = 'missense';
-    explanationEs = `Mutación de cambio de sentido en posición ${index + 1} (${originalBase}→${newBase}): el codón cambia de ${originalCodon} (${originalAa}) a ${mutatedCodon} (${mutatedAa}), alterando un aminoácido de la proteína.`;
+    explanationEs = `Cambio de sentido (pos ${index + 1}, ${originalBase}→${newBase}): ${originalCodon} (${originalAa}) → ${mutatedCodon} (${mutatedAa}).`;
   }
 
   return {
