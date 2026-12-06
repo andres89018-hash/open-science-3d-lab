@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Open Science 3D Lab — Biología, Química y Física</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+          "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <div id="app" class="app-shell">
+      <main id="stage-wrap" class="stage-wrap">
+        <canvas id="scene" aria-label="Laboratorio científico 3D interactivo"></canvas>
+
+        <header class="hud-top">
+          <div class="title-cluster">
+            <h1>Open Science 3D</h1>
+            <div class="lab-tabs" role="tablist" aria-label="Selector de laboratorio">
+              <button class="tab-btn" role="tab" data-lab="bio" aria-selected="true" type="button">Biología</button>
+              <button class="tab-btn" role="tab" data-lab="chem" aria-selected="false" type="button">Química</button>
+              <button class="tab-btn" role="tab" data-lab="phys" aria-selected="false" type="button">Física</button>
+            </div>
+          </div>
+
+          <div class="top-actions">
+            <span id="hud-telemetry" class="telemetry-pill">ADN · 21 nt · Intacto</span>
+            <button id="btn-reel" class="btn btn-quiet" type="button">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <rect x="6" y="2" width="12" height="20" rx="2.5" />
+                <circle cx="12" cy="18" r="1" fill="currentColor" />
+              </svg>
+              <span>Reel 9:16</span>
+            </button>
+            <button id="btn-panel" class="btn btn-quiet" type="button" aria-expanded="true" aria-controls="info-panel">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <rect x="3" y="3" width="18" height="18" rx="2" />
+                <line x1="15" y1="3" x2="15" y2="21" />
+              </svg>
+              <span>Panel</span>
+            </button>
+          </div>
+        </header>
+
+        <div id="status-line" class="status-line" role="status" aria-live="polite">
+          Biología Molecular: doble hélice de ADN en equilibrio. Arrastra para orbitar.
+        </div>
+
+        <!-- Lab-specific Floating Controls Dock -->
+        <nav class="controls-dock" aria-label="Controles del laboratorio activo">
+          <!-- Biology Controls -->
+          <div id="ctrl-bio" class="ctrl-group">
+            <button id="bio-play" class="btn btn-solid" type="button">Pausar</button>
+            <button id="bio-transcribe" class="btn btn-accent" type="button">Transcribir a ARNm</button>
+            <button id="bio-mutate" class="btn btn-danger" type="button">Mutación Puntual</button>
+            <button id="bio-reset" class="btn btn-quiet" type="button">Restaurar</button>
+          </div>
+
+          <!-- Chemistry Controls -->
+          <div id="ctrl-chem" class="ctrl-group hidden">
+            <button class="btn btn-solid mol-btn" data-mol="H2O" type="button">H₂O</button>
+            <button class="btn btn-quiet mol-btn" data-mol="CO2" type="button">CO₂</button>
+            <button class="btn btn-quiet mol-btn" data-mol="CH4" type="button">CH₄</button>
+            <button class="btn btn-quiet mol-btn" data-mol="C6H6" type="button">C₆H₆ (Benceno)</button>
+            <div class="dock-divider" aria-hidden="true"></div>
+            <button id="chem-vibrate" class="btn btn-accent" type="button">Vibración Térmica</button>
+          </div>
+
+          <!-- Physics Controls -->
+          <div id="ctrl-phys" class="ctrl-group hidden">
+            <label class="slider-ctrl" for="phys-freq">
+              <span>Freq</span>
+              <input id="phys-freq" type="range" min="0.8" max="2.8" step="0.1" value="1.6" />
+              <output id="phys-freq-val">1.6</output>
+            </label>
+            <label class="slider-ctrl" for="phys-amp">
+              <span>Amp</span>
+              <input id="phys-amp" type="range" min="0.3" max="1.6" step="0.05" value="0.95" />
+              <output id="phys-amp-val">0.95</output>
+            </label>
+            <label class="slider-ctrl" for="phys-phase">
+              <span>Fase</span>
+              <input id="phys-phase" type="range" min="0" max="3.14" step="0.05" value="0" />
+              <output id="phys-phase-val">0°</output>
+            </label>
+          </div>
+        </nav>
+      </main>
+
+      <aside id="info-panel" class="info-panel" aria-label="Panel científico">
+        <div class="panel-header">
+          <h2 id="panel-title">Biología · ADN → ARNm</h2>
+          <button id="btn-close-panel" class="btn-icon" type="button" aria-label="Ocultar panel">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+
+        <section class="panel-section">
+          <h3>Telemetría</h3>
+          <dl class="metric-list">
+            <div>
+              <dt id="m1-label">Codón</dt>
+              <dd id="m1-val" class="mono">AUG</dd>
+            </div>
+            <div>
+              <dt id="m2-label">Aminoácido</dt>
+              <dd id="m2-val" class="mono">Met (Inicio)</dd>
+            </div>
+            <div>
+              <dt id="m3-label">Estado</dt>
+              <dd id="m3-val" class="mono">Intacto</dd>
+            </div>
+          </dl>
+          <p id="panel-readout" class="readout-copy">
+            Secuencia original intacta. Usa los controles inferiores para transcribir o mutar una base.
+          </p>
+        </section>
+
+        <section class="panel-section">
+          <h3>Explicación científica</h3>
+          <p id="panel-guide-1" class="guide-copy"></p>
+          <p id="panel-guide-2" class="guide-copy"></p>
+        </section>
+      </aside>
+    </div>
+
+    <script type="module" src="./src/app.mjs"></script>
+  </body>
+</html>
