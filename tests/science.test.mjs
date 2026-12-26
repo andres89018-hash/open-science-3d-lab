@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  DRUG_RECEPTOR_PRESETS,
   activationBarrierKj,
+  bindingAffinityKd,
   getMolecule,
   molarMass,
   reactionEnergyProfile,
+  receptorOccupancy,
   relativeReactionRate,
 } from '../src/science/chemistry.mjs';
 import {
@@ -15,7 +18,14 @@ import {
   getGenePreset,
 } from '../src/science/genetics.mjs';
 import { CONDUCTION_MS, classifyPhase, conductionMetrics, membranePotentialMv } from '../src/science/neuron.mjs';
-import { interferenceType, orbitalMetrics, stepKeplerOrbit, waveHeightAt, wavelengthMeters } from '../src/science/physics.mjs';
+import {
+  interferenceType,
+  orbitalMetrics,
+  specificMechanicalEnergy,
+  stepKeplerOrbit,
+  waveHeightAt,
+  wavelengthMeters,
+} from '../src/science/physics.mjs';
 
 test('1A Biology: real gene presets (GFP, INSULINA, HEMOGLOBINA) translate cleanly', () => {
   for (const id of ['GFP', 'INSULINA', 'HEMOGLOBINA']) {
@@ -110,4 +120,29 @@ test('3B Physics: Kepler orbital regimes (circular, elliptical, escape) and symp
 
   const next = stepKeplerOrbit({ x: 6, y: 0, z: 0 }, { x: 0, y: 0, z: circ.vCircular }, gm, 0.05);
   assert.ok(Math.hypot(next.pos.x, next.pos.z) > 5.8 && Math.hypot(next.pos.x, next.pos.z) < 6.2);
+});
+
+test('2C Pharmacology: Drug-receptor Kd and Hill-Langmuir occupancy (50% at [L] = Kd)', () => {
+  const kd = bindingAffinityKd(DRUG_RECEPTOR_PRESETS.AGONIST_FULL.deltaG_kJ, 310.15);
+  assert.ok(kd > 0 && kd < 1e-6);
+  assert.equal(receptorOccupancy(0, kd), 0);
+  assert.ok(Math.abs(receptorOccupancy(kd, kd) - 0.5) < 1e-12);
+  assert.ok(receptorOccupancy(kd * 100, kd) > 0.99);
+});
+
+test('2B Chemistry: Arrhenius rate increases monotonically with temperature', () => {
+  assert.ok(relativeReactionRate(350, false) > relativeReactionRate(300, false));
+  assert.ok(relativeReactionRate(400, true) > relativeReactionRate(320, true));
+});
+
+test('3B Physics: Symplectic Kepler integrator conserves specific energy (< 2% drift over 500 steps)', () => {
+  const gm = 36;
+  let state = { pos: { x: 6, y: 0, z: 0 }, vel: { x: 0, y: 0, z: Math.sqrt(gm / 6) * 1.15 } };
+  const e0 = specificMechanicalEnergy(state.pos, state.vel, gm);
+  for (let i = 0; i < 500; i++) {
+    state = stepKeplerOrbit(state.pos, state.vel, gm, 0.02);
+  }
+  const eEnd = specificMechanicalEnergy(state.pos, state.vel, gm);
+  const relDrift = Math.abs(eEnd - e0) / Math.abs(e0);
+  assert.ok(relDrift < 0.02, `Expected <2% drift, got ${relDrift}`);
 });

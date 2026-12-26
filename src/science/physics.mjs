@@ -69,16 +69,24 @@ export function orbitalMetrics(gm, r0, v0) {
   };
 }
 
-/** Symplectic semi-implicit Euler step for 2D/3D central-force gravity. */
+/** Specific mechanical energy E = 0.5*v^2 - GM/r for numerical conservation checks. */
+export function specificMechanicalEnergy(pos, vel, gm) {
+  const r = Math.max(0.85, Math.hypot(pos.x, pos.y, pos.z));
+  const v2 = vel.x * vel.x + vel.y * vel.y + vel.z * vel.z;
+  return 0.5 * v2 - gm / r;
+}
+
+/** Symplectic semi-implicit Euler step for 2D/3D central-force gravity with max dt guard. */
 export function stepKeplerOrbit(pos, vel, gm, dt) {
+  const safeDt = Math.max(0, Math.min(0.05, Number(dt) || 0));
   const r2 = pos.x * pos.x + pos.y * pos.y + pos.z * pos.z;
   const r = Math.max(0.85, Math.sqrt(r2));
   const accelMag = -gm / (r * r * r);
-  const vx = vel.x + accelMag * pos.x * dt;
-  const vy = vel.y + accelMag * pos.y * dt;
-  const vz = vel.z + accelMag * pos.z * dt;
+  const vx = vel.x + accelMag * pos.x * safeDt;
+  const vy = vel.y + accelMag * pos.y * safeDt;
+  const vz = vel.z + accelMag * pos.z * safeDt;
   return {
-    pos: { x: pos.x + vx * dt, y: pos.y + vy * dt, z: pos.z + vz * dt },
+    pos: { x: pos.x + vx * safeDt, y: pos.y + vy * safeDt, z: pos.z + vz * safeDt },
     vel: { x: vx, y: vy, z: vz },
   };
 }

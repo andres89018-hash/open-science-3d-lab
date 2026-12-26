@@ -167,3 +167,39 @@ export function reactionEnergyProfile(x, catalyzed = false) {
   const bell = Math.exp(-((u - 0.45) ** 2) / 0.032) * ea;
   return baseline + bell;
 }
+
+// ─── Drug-Receptor Pharmacodynamics (Hill / Langmuir) ─────────────────────────
+export const DRUG_RECEPTOR_PRESETS = Object.freeze({
+  AGONIST_FULL: {
+    id: 'AGONIST_FULL',
+    nameEs: 'Agonista pleno (ej. adrenalina en receptor beta-2)',
+    deltaG_kJ: -45.0,
+    intrinsicActivity: 1.0,
+  },
+  ANTAGONIST_COMPETITIVE: {
+    id: 'ANTAGONIST_COMPETITIVE',
+    nameEs: 'Antagonista competitivo (ej. propranolol)',
+    deltaG_kJ: -50.0,
+    intrinsicActivity: 0.0,
+  },
+});
+
+/** Dissociation constant Kd (mol/L) from Gibbs free energy deltaG (kJ/mol) at tempK. */
+export function bindingAffinityKd(deltaG_kJ, tempK = 310.15) {
+  const T = Math.max(200, Number(tempK) || 310.15);
+  const dG = Number(deltaG_kJ);
+  if (!Number.isFinite(dG)) throw new Error('deltaG_kJ debe ser un numero finito');
+  return Math.exp(dG / (R_KJ_MOL_K * T));
+}
+
+/** Fractional receptor occupancy theta in [0, 1] using Hill-Langmuir binding equation. */
+export function receptorOccupancy(ligandConc, kd, hillCoeff = 1) {
+  const c = Number(ligandConc);
+  const k = Number(kd);
+  const n = Math.max(0.1, Number(hillCoeff) || 1);
+  if (!Number.isFinite(c) || c < 0) throw new Error('ligandConc debe ser >= 0');
+  if (!Number.isFinite(k) || k <= 0) throw new Error('kd debe ser > 0');
+  if (c === 0) return 0;
+  const cn = c ** n;
+  return cn / (cn + k ** n);
+}
