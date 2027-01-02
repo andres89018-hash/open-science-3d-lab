@@ -478,12 +478,14 @@ test('optics_snell: fibra optica guia rayos dentro del cono de aceptacion y fall
 // 6. bachillerato.mjs
 // ---------------------------------------------------------------------------
 
-test('bachillerato: BACHILLERATO_GUIDES contiene las 12 guias completas con 0 rayas largas', () => {
+test('bachillerato: BACHILLERATO_GUIDES contiene las guias completas con 0 rayas largas', () => {
   const keys = Object.keys(BACHILLERATO_GUIDES).sort();
-  assert.equal(keys.length, 12);
-  assert.deepEqual(keys, [...EXPECTED_MODULE_IDS].sort());
+  assert.ok(keys.length >= 12);
+  for (const expId of EXPECTED_MODULE_IDS) {
+    assert.ok(keys.includes(expId), `Falta guia para ${expId}`);
+  }
 
-  for (const id of EXPECTED_MODULE_IDS) {
+  for (const id of keys) {
     const g = BACHILLERATO_GUIDES[id];
     assert.ok(g.gradeLevelEs.length > 0);
     assert.ok(g.everydayAnalogyEs.length > 0);

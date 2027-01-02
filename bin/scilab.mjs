@@ -24,6 +24,13 @@ import {
   computeProjectileMetrics,
 } from '../src/science/projectiles.mjs';
 import { computeSnellRefraction } from '../src/science/optics_snell.mjs';
+import { computeOsmosisState } from '../src/science/osmosis.mjs';
+import {
+  REACTION_PRESETS,
+  checkEquationBalance,
+  computeLimitingReactant,
+} from '../src/science/stoichiometry.mjs';
+import { computeCircuitState } from '../src/science/circuits_ohm.mjs';
 
 function parseArgs(argv) {
   const positionals = [];
@@ -106,6 +113,9 @@ export async function runScilabCli(argv = process.argv.slice(2)) {
         '  gas           [--moles 1] [--temp-k 300] [--vol-l 22.4] [--species N2] [--json]',
         '  projectile    [--v0 20] [--angle 45] [--world TIERRA|LUNA|MARTE] [--target-m 28] [--json]',
         '  snell         [--n1 1.52] [--n2 1.0003] [--angle 45] [--json]',
+        '  osmosis       [--cell eritrocito|vegetal] [--solute NaCl|Glucosa|CaCl2] [--conc-m 0.15] [--json]',
+        '  stoichiometry [--reaction AGUA|METANO|AMONIACO|NEUTRALIZACION|FOTOSINTESIS] [--moles "1.5,3.0"] [--actual-g 35] [--json]',
+        '  circuit       [--v 12] [--r "6,12,12"] [--topology serie|paralelo|mixto] [--fuse-a 8] [--json]',
       ].join('\n')
     );
     return { ok: true, command: 'help' };
@@ -338,6 +348,53 @@ export async function runScilabCli(argv = process.argv.slice(2)) {
         n2: numFlag(flags, 'n2', 1.0003),
         incidentDeg: numFlag(flags, 'angle', 45),
         laserNm: numFlag(flags, 'laser-nm', 532),
+      });
+      break;
+    }
+
+    case 'osmosis': {
+      result = computeOsmosisState({
+        cellType: flags.cell !== undefined ? String(flags.cell).trim().toLowerCase() : 'eritrocito',
+        soluteId: flags.solute !== undefined ? String(flags.solute).trim() : 'NaCl',
+        extConcentrationM: numFlag(flags, 'conc-m', 0.15),
+      });
+      break;
+    }
+
+    case 'stoichiometry': {
+      const reactionId =
+        flags.reaction !== undefined ? String(flags.reaction).trim().toUpperCase() : 'AMONIACO';
+      const preset = REACTION_PRESETS[reactionId];
+      const reactantMoles = flags.moles !== undefined ? numListFlag(flags, 'moles') : [1.0, 2.0];
+      const actualYieldG = flags['actual-g'] !== undefined ? numFlag(flags, 'actual-g') : null;
+      const limiting = computeLimitingReactant({
+        reactionId,
+        reactantMoles,
+        actualYieldG,
+      });
+      const balancedCheck = preset
+        ? checkEquationBalance(
+            reactionId,
+            preset.reactants.map((sp) => sp.trueCoeff),
+            preset.products.map((sp) => sp.trueCoeff)
+          )
+        : null;
+      result = {
+        ...limiting,
+        balancedCheck,
+      };
+      break;
+    }
+
+    case 'circuit': {
+      const resistancesOhm = flags.r !== undefined ? numListFlag(flags, 'r') : [6, 12, 12];
+      const topology =
+        flags.topology !== undefined ? String(flags.topology).trim().toLowerCase() : 'paralelo';
+      result = computeCircuitState({
+        voltageV: numFlag(flags, 'v', 12),
+        resistancesOhm,
+        topology,
+        fuseLimitA: numFlag(flags, 'fuse-a', 8),
       });
       break;
     }

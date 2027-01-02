@@ -3,14 +3,14 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Open Science 3D Lab v4.0: Biología, Química y Física</title>
+    <title>Open Science 3D Lab v5.1: Biología, Química y Física</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./styles.css?v=4.0.0" />
+    <link rel="stylesheet" href="./styles.css?v=5.1.0" />
     <script type="importmap">
       {
         "imports": {
@@ -50,7 +50,7 @@
               >
                 Modo Bachillerato
               </button>
-              <span id="mission-progress-pill" class="telemetry-pill mission-pill" aria-live="polite">Misiones 0/12</span>
+              <span id="mission-progress-pill" class="telemetry-pill mission-pill" aria-live="polite">Misiones 0/15</span>
               <span id="hud-telemetry" class="telemetry-pill advanced-only">GFP · 24 nt</span>
               <button id="btn-lab-sheet" class="btn btn-quiet" type="button" aria-label="Descargar Ficha Lab en Markdown">
                 <span>Ficha Lab</span>
@@ -101,7 +101,7 @@
           <canvas id="live-plot" width="236" height="82"></canvas>
         </div>
 
-        <!-- Floating Controls Dock (1 group per module: 12 modules) -->
+        <!-- Floating Controls Dock (1 group per module: 15 modules) -->
         <nav class="controls-dock" aria-label="Controles del experimento activo">
           <div id="ctrl-bio-dna" class="ctrl-group">
             <select id="dna-gene" class="select-ctrl" aria-label="Seleccionar gen">
@@ -153,6 +153,23 @@
               <output id="mitosis-prog-val">0%</output>
             </label>
             <button id="mitosis-play" class="btn btn-accent" type="button">Animar Mitosis</button>
+          </div>
+
+          <div id="ctrl-bio-osmosis" class="ctrl-group hidden">
+            <select id="osm-cell" class="select-ctrl" aria-label="Tipo de célula">
+              <option value="eritrocito" selected>Glóbulo Rojo</option>
+              <option value="vegetal">Célula Vegetal</option>
+            </select>
+            <select id="osm-solute" class="select-ctrl" aria-label="Soluto externo">
+              <option value="NaCl" selected>NaCl</option>
+              <option value="Glucosa">Glucosa</option>
+              <option value="CaCl2">CaCl₂</option>
+            </select>
+            <label class="slider-ctrl" for="osm-conc">
+              <span>[Soluto]</span>
+              <input id="osm-conc" type="range" min="0.02" max="0.45" step="0.01" value="0.15" />
+              <output id="osm-conc-val">0.15 M</output>
+            </label>
           </div>
 
           <div id="ctrl-chem-vsepr" class="ctrl-group hidden">
@@ -221,6 +238,26 @@
             </label>
           </div>
 
+          <div id="ctrl-chem-stoich" class="ctrl-group hidden">
+            <select id="stoich-rxn" class="select-ctrl" aria-label="Reacción química">
+              <option value="AGUA" selected>2H₂ + O₂ -> 2H₂O</option>
+              <option value="METANO">CH₄ + 2O₂ -> CO₂ + 2H₂O</option>
+              <option value="AMONIACO">N₂ + 3H₂ -> 2NH₃</option>
+              <option value="NEUTRALIZACION">HCl + NaOH -> NaCl + H₂O</option>
+              <option value="FOTOSINTESIS">6CO₂ + 6H₂O -> C₆H₁₂O₆ + 6O₂</option>
+            </select>
+            <label class="slider-ctrl" for="stoich-m1">
+              <span id="stoich-m1-label">Reactivo A</span>
+              <input id="stoich-m1" type="range" min="0.5" max="6.0" step="0.25" value="1.5" />
+              <output id="stoich-m1-val">1.50 mol</output>
+            </label>
+            <label class="slider-ctrl" for="stoich-m2">
+              <span id="stoich-m2-label">Reactivo B</span>
+              <input id="stoich-m2" type="range" min="0.5" max="6.0" step="0.25" value="3.0" />
+              <output id="stoich-m2-val">3.00 mol</output>
+            </label>
+          </div>
+
           <div id="ctrl-phys-waves" class="ctrl-group hidden">
             <label class="slider-ctrl" for="phys-freq"><span>f</span><input id="phys-freq" type="range" min="0.8" max="2.8" step="0.1" value="1.6" /><output id="phys-freq-val">1.6 Hz</output></label>
             <label class="slider-ctrl" for="phys-amp"><span>A</span><input id="phys-amp" type="range" min="0.3" max="1.5" step="0.05" value="0.95" /><output id="phys-amp-val">0.95</output></label>
@@ -277,6 +314,30 @@
               <output id="opt-angle-val">30°</output>
             </label>
           </div>
+
+          <div id="ctrl-phys-circuits" class="ctrl-group hidden">
+            <select id="circ-topo" class="select-ctrl" aria-label="Topología del circuito">
+              <option value="paralelo" selected>Paralelo</option>
+              <option value="serie">Serie</option>
+              <option value="mixto">Mixto</option>
+            </select>
+            <label class="slider-ctrl" for="circ-volt">
+              <span>V</span>
+              <input id="circ-volt" type="range" min="3" max="24" step="1" value="12" />
+              <output id="circ-volt-val">12 V</output>
+            </label>
+            <label class="slider-ctrl" for="circ-r1">
+              <span>R₁</span>
+              <input id="circ-r1" type="range" min="2" max="24" step="1" value="6" />
+              <output id="circ-r1-val">6 Ω</output>
+            </label>
+            <label class="slider-ctrl" for="circ-r2">
+              <span>R₂</span>
+              <input id="circ-r2" type="range" min="2" max="24" step="1" value="12" />
+              <output id="circ-r2-val">12 Ω</output>
+            </label>
+            <button id="circ-switch" class="btn btn-accent" data-active="true" type="button">Interruptor: ON</button>
+          </div>
         </nav>
       </main>
 
@@ -300,7 +361,7 @@
           <p id="mission-goal" class="mission-copy"></p>
           <p id="mission-hint" class="mission-hint"></p>
           <div class="mission-meta">
-            <span id="mission-streak" class="mono">Racha: 0/12</span>
+            <span id="mission-streak" class="mono">Racha: 0/15</span>
             <input
               id="student-name"
               class="name-input"
@@ -312,10 +373,62 @@
           </div>
         </section>
 
+        <section id="book-cases-section" class="panel-section cases-box hs-collapsible" aria-label="Casos reales del libro en 1 clic">
+          <h3>Casos del Libro (1 clic)</h3>
+          <div id="book-cases-buttons" class="cases-btn-row"></div>
+          <p id="book-case-narrative" class="case-narrative hidden"></p>
+        </section>
+
         <section id="everyday-box" class="panel-section everyday-box hs-collapsible">
           <h3>En tu día a día</h3>
           <p id="everyday-analogy" class="guide-copy"></p>
           <p id="plain-formula" class="plain-formula"></p>
+        </section>
+
+        <section id="textbook-trap-section" class="panel-section trap-box hs-collapsible" aria-label="Alerta de examen del libro">
+          <h3>Alerta de Examen (del Libro)</h3>
+          <div class="trap-card">
+            <p class="trap-label trap-myth-label">Error típico</p>
+            <p id="trap-myth" class="trap-myth"></p>
+            <p class="trap-label trap-truth-label">Lo que ocurre en realidad</p>
+            <p id="trap-truth" class="trap-truth"></p>
+            <p id="trap-source" class="trap-source"></p>
+          </div>
+        </section>
+
+        <section id="worked-problem-section" class="panel-section worked-box hs-collapsible" aria-label="Resolución paso a paso">
+          <details id="worked-details" class="worked-details" open>
+            <summary class="worked-summary">Resolución Paso a Paso (con tus valores)</summary>
+            <div class="worked-body">
+              <p id="worked-title" class="worked-title"></p>
+              <p id="worked-statement" class="worked-statement"></p>
+              <ol id="worked-steps" class="worked-steps"></ol>
+              <p id="worked-answer" class="worked-answer mono"></p>
+            </div>
+          </details>
+        </section>
+
+        <section id="concept-bridge-section" class="panel-section bridge-box hs-collapsible" aria-label="Puente interdisciplinario y glosario">
+          <h3>Puente Bio · Quím · Fís</h3>
+          <p id="bridge-title" class="bridge-title"></p>
+          <p id="bridge-insight" class="guide-copy"></p>
+          <button id="bridge-jump-btn" class="btn btn-accent bridge-jump-btn" type="button"></button>
+          <div id="module-glossary" class="glossary-chips"></div>
+        </section>
+
+        <section id="home-lab-section" class="panel-section homelab-box hs-collapsible" aria-label="Experimento casero seguro">
+          <details id="home-lab-details" class="worked-details">
+            <summary class="worked-summary">Hazlo en Casa (Sin Laboratorio)</summary>
+            <div class="worked-body">
+              <p id="homelab-title" class="worked-title"></p>
+              <p class="homelab-subhead">Materiales</p>
+              <ul id="homelab-materials" class="homelab-list"></ul>
+              <p class="homelab-subhead">Pasos</p>
+              <ol id="homelab-steps" class="worked-steps"></ol>
+              <p id="homelab-obs" class="worked-statement"></p>
+              <p id="homelab-safety" class="homelab-safety"></p>
+            </div>
+          </details>
         </section>
 
         <section class="panel-section advanced-only">
@@ -343,6 +456,6 @@
       </aside>
     </div>
 
-    <script type="module" src="./src/app.mjs?v=4.0.0"></script>
+    <script type="module" src="./src/app.mjs?v=5.1.0"></script>
   </body>
 </html>

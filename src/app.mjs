@@ -44,10 +44,25 @@ import {
 } from './science/projectiles.mjs';
 import { OPTICAL_MEDIA, computeSnellRefraction } from './science/optics_snell.mjs';
 import {
+  OSMOSIS_CELL_PRESETS,
+  SOLUTE_PRESETS,
+  computeOsmosisState,
+} from './science/osmosis.mjs';
+import {
+  REACTION_PRESETS,
+  checkEquationBalance,
+  computeLimitingReactant,
+} from './science/stoichiometry.mjs';
+import { CIRCUIT_TOPOLOGIES, computeCircuitState } from './science/circuits_ohm.mjs';
+import {
   BACHILLERATO_GUIDES,
   evaluateMission,
   generateStudentLabReportMarkdown,
 } from './pedagogy/bachillerato.mjs';
+import { getTextbookTutorInsight } from './pedagogy/textbook_tutor.mjs';
+import { getBookCasesForModule } from './pedagogy/book_cases.mjs';
+import { getHomeLabExperiment } from './pedagogy/home_labs.mjs';
+import { getConceptBridge, getGlossaryForModule } from './pedagogy/concept_bridges.mjs';
 import {
   drawCellMitosisPlot,
   drawGasIsothermPlot,
@@ -61,6 +76,16 @@ import {
   renderSnellOpticsScene,
   updateGasParticles,
 } from './scenes/highschool_scenes.mjs';
+import {
+  drawCircuitPlot,
+  drawOsmosisPlot,
+  drawStoichiometryPlot,
+  renderCircuitsScene,
+  renderOsmosisScene,
+  renderStoichiometryScene,
+  updateCircuitElectrons,
+  updateOsmosisParticles,
+} from './scenes/textbook_scenes.mjs';
 import {
   MODULE_DISCIPLINE_MAP,
   buildTelemetryFilename,
@@ -77,18 +102,21 @@ const EXPERIMENTS = {
     { id: 'bio-neuron', label: '1B Neurona' },
     { id: 'bio-microscopy', label: '1C Microscopio' },
     { id: 'bio-cell', label: '1D Mitosis' },
+    { id: 'bio-osmosis', label: '1E Ósmosis' },
   ],
   chem: [
     { id: 'chem-vsepr', label: '2A VSEPR' },
     { id: 'chem-kinetics', label: '2B Cinética' },
     { id: 'chem-ph', label: '2C pH' },
     { id: 'chem-gas', label: '2D PV=nRT' },
+    { id: 'chem-stoich', label: '2E Estequiometría' },
   ],
   phys: [
     { id: 'phys-waves', label: '3A Ondas' },
     { id: 'phys-kepler', label: '3B Kepler' },
     { id: 'phys-projectile', label: '3C Proyectiles' },
     { id: 'phys-optics', label: '3D Snell' },
+    { id: 'phys-circuits', label: '3E Circuitos' },
   ],
 };
 
@@ -174,6 +202,30 @@ const missionStreakEl = document.getElementById('mission-streak');
 const studentNameInput = document.getElementById('student-name');
 const everydayAnalogyEl = document.getElementById('everyday-analogy');
 const plainFormulaEl = document.getElementById('plain-formula');
+const textbookTrapSection = document.getElementById('textbook-trap-section');
+const trapMythEl = document.getElementById('trap-myth');
+const trapTruthEl = document.getElementById('trap-truth');
+const trapSourceEl = document.getElementById('trap-source');
+const workedProblemSection = document.getElementById('worked-problem-section');
+const workedTitleEl = document.getElementById('worked-title');
+const workedStatementEl = document.getElementById('worked-statement');
+const workedStepsEl = document.getElementById('worked-steps');
+const workedAnswerEl = document.getElementById('worked-answer');
+const bookCasesSection = document.getElementById('book-cases-section');
+const bookCasesButtonsEl = document.getElementById('book-cases-buttons');
+const bookCaseNarrativeEl = document.getElementById('book-case-narrative');
+const conceptBridgeSection = document.getElementById('concept-bridge-section');
+const bridgeTitleEl = document.getElementById('bridge-title');
+const bridgeInsightEl = document.getElementById('bridge-insight');
+const bridgeJumpBtn = document.getElementById('bridge-jump-btn');
+const moduleGlossaryEl = document.getElementById('module-glossary');
+const homeLabSection = document.getElementById('home-lab-section');
+const homeLabDetailsEl = document.getElementById('home-lab-details');
+const homeLabTitleEl = document.getElementById('homelab-title');
+const homeLabMaterialsEl = document.getElementById('homelab-materials');
+const homeLabStepsEl = document.getElementById('homelab-steps');
+const homeLabObsEl = document.getElementById('homelab-obs');
+const homeLabSafetyEl = document.getElementById('homelab-safety');
 const panelFormula = document.getElementById('panel-formula');
 const m1Label = document.getElementById('m1-label');
 const m1Val = document.getElementById('m1-val');
@@ -197,6 +249,7 @@ const state = {
   hsMode: true,
   disc: 'bio',
   exp: 'bio-dna',
+  activeCaseId: null,
   camTarget: new THREE.Vector3(0, 0.8, 19.5),
   camLook: new THREE.Vector3(0, 0, 0),
   movingCam: false,
@@ -228,6 +281,11 @@ const state = {
   cellType: CELL_TYPES.ANIMAL,
   mitosisProg: 0,
   mitosisPlaying: false,
+  // 1E Osmosis
+  osmCellType: 'eritrocito',
+  osmSoluteId: 'NaCl',
+  osmExtConcM: 0.15,
+  osmInteracted: false,
   // 2A VSEPR
   molId: 'H2O',
   chemTempK: 300,
@@ -244,6 +302,10 @@ const state = {
   gasVolL: 24.5,
   gasTempK: 300,
   gasMoles: 1.0,
+  // 2E Stoichiometry
+  stoichRxn: 'AGUA',
+  stoichM1: 1.5,
+  stoichM2: 3.0,
   // 3A Waves
   waveParams: { ...DEFAULT_WAVE_PARAMS },
   // 3B Kepler (default v0=2.05 starts visibly elliptical so mission stays pending on load)
@@ -264,6 +326,13 @@ const state = {
   optM2: 'AIRE',
   optAngleDeg: 30,
   optPulsePhase: 0.25,
+  // 3E DC Circuits
+  circTopo: 'paralelo',
+  circVolt: 12,
+  circR1: 6,
+  circR2: 12,
+  circR3: 12,
+  circSwitch: true,
 };
 
 if (studentNameInput) {
@@ -316,14 +385,17 @@ const groups = {
   'bio-neuron': new THREE.Group(),
   'bio-microscopy': new THREE.Group(),
   'bio-cell': new THREE.Group(),
+  'bio-osmosis': new THREE.Group(),
   'chem-vsepr': new THREE.Group(),
   'chem-kinetics': new THREE.Group(),
   'chem-ph': new THREE.Group(),
   'chem-gas': new THREE.Group(),
+  'chem-stoich': new THREE.Group(),
   'phys-waves': new THREE.Group(),
   'phys-kepler': new THREE.Group(),
   'phys-projectile': new THREE.Group(),
   'phys-optics': new THREE.Group(),
+  'phys-circuits': new THREE.Group(),
 };
 for (const [k, g] of Object.entries(groups)) {
   g.visible = k === 'bio-dna';
@@ -853,6 +925,55 @@ function rebuildOpticsScene() {
   renderSnellOpticsScene(groups['phys-optics'], getOpticsState());
 }
 
+// --- 1E, 2E, 3E: TEXTBOOK SCENES HELPERS -------------------------------------
+function getOsmosisState() {
+  return {
+    osmCellType: state.osmCellType,
+    osmSoluteId: state.osmSoluteId,
+    osmExtConcM: state.osmExtConcM,
+    osmIntOsmolarityMosm: 300,
+    osmTemperatureK: 310.15,
+  };
+}
+
+function getStoichState() {
+  return {
+    stoichReactionId: state.stoichRxn,
+    stoichMoles: [state.stoichM1, state.stoichM2],
+  };
+}
+
+function getCircuitState() {
+  return {
+    circuitTopology: state.circTopo,
+    circuitVoltageV: state.circVolt,
+    circuitResistances: [state.circR1, state.circR2, state.circR3],
+    circuitFuseA: 8.0,
+    circuitSwitchClosed: state.circSwitch,
+  };
+}
+
+function syncStoichSliderLabels() {
+  const rxn = REACTION_PRESETS[state.stoichRxn] || REACTION_PRESETS.AGUA;
+  const lblA = document.getElementById('stoich-m1-label');
+  const lblB = document.getElementById('stoich-m2-label');
+  if (lblA && rxn.reactants[0]) lblA.textContent = rxn.reactants[0].formula;
+  if (lblB && rxn.reactants[1]) lblB.textContent = rxn.reactants[1].formula;
+}
+
+function rebuildOsmosisScene() {
+  renderOsmosisScene(groups['bio-osmosis'], getOsmosisState());
+}
+
+function rebuildStoichScene() {
+  syncStoichSliderLabels();
+  renderStoichiometryScene(groups['chem-stoich'], getStoichState());
+}
+
+function rebuildCircuitScene() {
+  renderCircuitsScene(groups['phys-circuits'], getCircuitState());
+}
+
 // --- 2A: VSEPR ---------------------------------------------------------------
 let chemAtoms = [];
 const bondMat = new THREE.MeshPhysicalMaterial({ color: 0x94a3b8, roughness: 0.25, clearcoat: 0.8 });
@@ -1063,7 +1184,581 @@ function buildMissionSnapshot(expId) {
     const snell = computeSnellRefraction(getOpticsState());
     return { totalInternalReflection: snell.totalInternalReflection };
   }
+  if (expId === 'bio-osmosis') {
+    const osm = computeOsmosisState({
+      cellType: state.osmCellType,
+      soluteId: state.osmSoluteId,
+      extConcentrationM: state.osmExtConcM,
+    });
+    return {
+      cellType: osm.cellType,
+      cellularState: osm.cellState,
+      tonicity: osm.tonicity,
+      interacted: state.osmInteracted,
+    };
+  }
+  if (expId === 'chem-stoich') {
+    const res = computeLimitingReactant({
+      reactionId: state.stoichRxn,
+      reactantMoles: [state.stoichM1, state.stoichM2],
+    });
+    const productMolesFormed = res.productsFormed.reduce((acc, p) => acc + p.molesFormed, 0);
+    return { isBalanced: true, productMolesFormed };
+  }
+  if (expId === 'phys-circuits') {
+    const circ = computeCircuitState({
+      topology: state.circTopo,
+      voltageV: state.circVolt,
+      resistancesOhm: [state.circR1, state.circR2, state.circR3],
+      fuseLimitA: 8.0,
+      switchClosed: state.circSwitch,
+    });
+    return {
+      topology: circ.topology,
+      switchClosed: circ.switchClosed,
+      fuseBlown: circ.fuseBlown,
+      totalPowerW: circ.totalPowerW,
+    };
+  }
   return {};
+}
+
+function buildTutorSnapshot(expId) {
+  if (expId === 'bio-dna') {
+    const seq = state.dnaSeq || '';
+    const gcCount = (seq.match(/[GC]/gi) || []).length;
+    const gcContentPct = seq.length > 0 ? (gcCount / seq.length) * 100 : 50;
+    const normProg = dnaPairs.length > 0 ? Math.min(1, state.dnaProg / dnaPairs.length) : 0;
+    return {
+      dnaLengthBp: seq.length,
+      gcContentPct,
+      showRna: state.dnaTranscribing,
+      transcriptionProgress: normProg,
+      mutationType: state.dnaMutIdx >= 0 ? 'silent' : null,
+    };
+  }
+  if (expId === 'bio-neuron') {
+    const m = conductionMetrics(state.demyelinated);
+    return {
+      demyelinated: state.demyelinated,
+      myelinated: !state.demyelinated,
+      conductionSpeedMs: m.speedMs,
+      velocityMs: m.speedMs,
+      fired: state.impulseActive,
+      voltageMv: state.impulseActive ? 40 : -70,
+    };
+  }
+  if (expId === 'bio-microscopy') {
+    const obj = OBJECTIVE_PRESETS[state.microObj] || OBJECTIVE_PRESETS['40x'];
+    const fluor = FLUOROPHORE_PRESETS[state.microFluor] || FLUOROPHORE_PRESETS.GFP;
+    return {
+      microObj: state.microObj,
+      objective: state.microObj,
+      magnification: obj.magnification,
+      na: obj.na,
+      wavelengthNm: fluor.wavelengthNm,
+      focusZ: state.microFocusUm,
+      oilImmersion: state.microObj === '100x-oil',
+    };
+  }
+  if (expId === 'bio-cell') {
+    const ms = computeMitosisState(state.mitosisProg, 4);
+    return {
+      cellType: state.cellType,
+      mitosisStageId: ms.stageId,
+      phase: ms.stageId,
+      mitosisProgress: state.mitosisProg,
+    };
+  }
+  if (expId === 'bio-osmosis') {
+    const osm = computeOsmosisState({
+      cellType: state.osmCellType,
+      soluteId: state.osmSoluteId,
+      extConcentrationM: state.osmExtConcM,
+    });
+    return {
+      cellType: osm.cellType,
+      tonicity: osm.tonicity,
+      externalOsmolarity: osm.extOsmolarityMosm,
+      internalOsmolarity: osm.intOsmolarityMosm,
+      rbcLysis: osm.cellState === 'LISIS_HEMOLISIS',
+      cInM: osm.intOsmolarityMosm / 1000,
+      cOutM: osm.extOsmolarityMosm / 1000,
+      tempK: osm.temperatureK,
+    };
+  }
+  if (expId === 'chem-vsepr') {
+    return { molId: state.molId, temperatureK: state.chemTempK, tempK: state.chemTempK };
+  }
+  if (expId === 'chem-kinetics') {
+    return {
+      catalyst: state.catalyzed,
+      temperatureK: state.kinTempK,
+      tempK: state.kinTempK,
+      ea: activationBarrierKj(state.catalyzed),
+    };
+  }
+  if (expId === 'chem-ph') {
+    const pt = computeTitrationPoint(getPhState());
+    return {
+      acidId: pt.acidId,
+      ph: pt.ph,
+      nearEquivalence: pt.nearEquivalence,
+      addedMl: pt.baseAddedMl,
+      equivalenceMl: pt.equivalenceVolMl,
+      concentrationM: 0.1,
+    };
+  }
+  if (expId === 'chem-gas') {
+    const gas = computeIdealGasState(getGasState());
+    return {
+      gasId: gas.gasId,
+      pressureAtm: gas.pressureAtm,
+      volumeL: gas.volumeL,
+      tempK: gas.temperatureK,
+      temperatureK: gas.temperatureK,
+      temperatureC: gas.temperatureC,
+      moles: gas.moles,
+    };
+  }
+  if (expId === 'chem-stoich') {
+    return {
+      reactionId: state.stoichRxn,
+      molesH2: state.stoichM1,
+      molesO2: state.stoichM2,
+      reactantA: state.stoichM1,
+      reactantB: state.stoichM2,
+    };
+  }
+  if (expId === 'phys-waves') {
+    return {
+      speedMs: state.waveParams.waveSpeedMs,
+      freqHz: state.waveParams.frequency,
+      phaseRad: state.waveParams.phaseOffset,
+    };
+  }
+  if (expId === 'phys-kepler') {
+    const om = orbitalMetrics(state.keplerGm, 6.0, state.keplerV0);
+    const el = orbitalElements3D({ x: 6.0, y: 0, z: 0 }, { x: 0, y: 0, z: state.keplerV0 }, state.keplerGm);
+    return {
+      regime: om.regime,
+      eccentricity: el.eccentricity,
+      velocityMs: state.keplerV0 * 3000,
+    };
+  }
+  if (expId === 'phys-projectile') {
+    return {
+      v0Ms: state.projV0,
+      angleDeg: state.projAngleDeg,
+      massKg: 1.0,
+    };
+  }
+  if (expId === 'phys-optics') {
+    const os = getOpticsState();
+    return {
+      n1: os.n1,
+      n2: os.n2,
+      theta1Deg: os.incidentDeg,
+    };
+  }
+  if (expId === 'phys-circuits') {
+    const circ = computeCircuitState({
+      topology: state.circTopo,
+      voltageV: state.circVolt,
+      resistancesOhm: [state.circR1, state.circR2, state.circR3],
+      fuseLimitA: 8.0,
+      switchClosed: state.circSwitch,
+    });
+    return {
+      topology: state.circTopo,
+      voltageV: state.circVolt,
+      r1Ohm: state.circR1,
+      r2Ohm: state.circR2,
+      r3Ohm: state.circR3,
+      resistancesOhm: [state.circR1, state.circR2, state.circR3],
+      switchClosed: circ.switchClosed,
+      fuseBlown: circ.fuseBlown,
+      totalCurrentA: circ.totalCurrentA,
+    };
+  }
+  return {};
+}
+
+function renderTextbookTutor(expId) {
+  const insight = getTextbookTutorInsight(expId, buildTutorSnapshot(expId));
+  if (insight.trap && trapMythEl && trapTruthEl && trapSourceEl) {
+    trapMythEl.textContent = insight.trap.mythEs;
+    trapTruthEl.textContent = insight.trap.truthEs;
+    trapSourceEl.textContent = `Fuente: ${insight.trap.bookSourceEs}`;
+  }
+  if (insight.workedProblem && workedTitleEl && workedStatementEl && workedStepsEl && workedAnswerEl) {
+    workedTitleEl.textContent = insight.workedProblem.titleEs;
+    workedStatementEl.textContent = insight.workedProblem.problemStatementEs;
+    workedStepsEl.innerHTML = '';
+    for (const stepText of insight.workedProblem.stepsEs) {
+      const li = document.createElement('li');
+      li.textContent = stepText;
+      workedStepsEl.appendChild(li);
+    }
+    workedAnswerEl.textContent = `Respuesta: ${insight.workedProblem.finalAnswerEs}`;
+  }
+}
+
+function renderBookCases(expId) {
+  if (!bookCasesButtonsEl || !bookCaseNarrativeEl) return;
+  const cases = getBookCasesForModule(expId);
+  bookCasesButtonsEl.innerHTML = '';
+  let activeCase = null;
+
+  for (const item of cases) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn btn-accent case-btn';
+    btn.textContent = item.shortLabelEs;
+    const isActive = state.activeCaseId === item.id;
+    btn.dataset.caseId = item.id;
+    btn.dataset.active = String(isActive);
+    if (isActive) activeCase = item;
+    btn.addEventListener('click', () => applyBookCase(item));
+    bookCasesButtonsEl.appendChild(btn);
+  }
+
+  if (activeCase) {
+    bookCaseNarrativeEl.innerHTML = '';
+    const titleEl = document.createElement('strong');
+    titleEl.className = 'case-narrative-title';
+    titleEl.textContent = activeCase.titleEs;
+    const bodyText = document.createTextNode(activeCase.narrativeEs);
+    const sourceEl = document.createElement('span');
+    sourceEl.className = 'case-narrative-source';
+    sourceEl.textContent = `Fuente: ${activeCase.bookSourceEs}`;
+    bookCaseNarrativeEl.append(titleEl, bodyText, sourceEl);
+    bookCaseNarrativeEl.classList.remove('hidden');
+  } else {
+    bookCaseNarrativeEl.textContent = '';
+    bookCaseNarrativeEl.classList.add('hidden');
+  }
+}
+
+function renderConceptBridge(expId) {
+  const bridge = getConceptBridge(expId);
+  if (bridge && bridgeTitleEl && bridgeInsightEl && bridgeJumpBtn) {
+    bridgeTitleEl.textContent = bridge.bridgeTitleEs;
+    bridgeInsightEl.textContent = bridge.bridgeInsightEs;
+    bridgeJumpBtn.textContent = `Saltar a ${bridge.connectedLabelEs} ->`;
+    bridgeJumpBtn.dataset.targetModule = bridge.connectedModuleId;
+    bridgeJumpBtn.classList.remove('hidden');
+  } else if (bridgeJumpBtn) {
+    bridgeJumpBtn.classList.add('hidden');
+  }
+
+  if (!moduleGlossaryEl) return;
+  const terms = getGlossaryForModule(expId);
+  moduleGlossaryEl.innerHTML = '';
+  for (const entry of terms) {
+    const chip = document.createElement('div');
+    chip.className = 'glossary-chip';
+    const head = document.createElement('div');
+    head.className = 'glossary-chip-head';
+    const termSpan = document.createElement('span');
+    termSpan.className = 'glossary-term';
+    termSpan.textContent = entry.termEs;
+    const unitSpan = document.createElement('span');
+    unitSpan.className = 'glossary-unit';
+    unitSpan.textContent = entry.siUnitOrSymbol;
+    head.append(termSpan, unitSpan);
+    const defP = document.createElement('p');
+    defP.className = 'glossary-def';
+    defP.textContent = entry.plainDefinitionEs;
+    chip.append(head, defP);
+    moduleGlossaryEl.appendChild(chip);
+  }
+}
+
+function renderHomeLab(expId) {
+  const lab = getHomeLabExperiment(expId);
+  if (!lab || !homeLabTitleEl || !homeLabMaterialsEl || !homeLabStepsEl || !homeLabObsEl || !homeLabSafetyEl) {
+    return;
+  }
+  if (homeLabDetailsEl) {
+    homeLabDetailsEl.open = false;
+  }
+  homeLabTitleEl.textContent = `${lab.titleEs} (~${lab.durationMin} min)`;
+  homeLabMaterialsEl.innerHTML = '';
+  for (const mat of lab.materialsEs) {
+    const li = document.createElement('li');
+    li.textContent = mat;
+    homeLabMaterialsEl.appendChild(li);
+  }
+  homeLabStepsEl.innerHTML = '';
+  for (const step of lab.stepsEs) {
+    const li = document.createElement('li');
+    li.textContent = step;
+    homeLabStepsEl.appendChild(li);
+  }
+  homeLabObsEl.textContent = lab.observationEs;
+  homeLabSafetyEl.textContent = `Seguridad: ${lab.safetyEs}`;
+}
+
+function applyBookCase(caseItem) {
+  if (!caseItem || !caseItem.params) return;
+  const expId = caseItem.moduleId;
+  const p = caseItem.params;
+
+  if (state.exp !== expId && MODULE_DISCIPLINE_MAP[expId]) {
+    selectDiscipline(MODULE_DISCIPLINE_MAP[expId], expId);
+  }
+
+  if (expId === 'bio-dna') {
+    const preset = getGenePreset(p.gene || state.geneId);
+    state.geneId = preset.id;
+    state.dnaSeq = preset.sequence;
+    document.getElementById('dna-gene').value = preset.id;
+    if (p.mutate) {
+      const res = applyPointMutation(state.dnaSeq, 4);
+      state.dnaSeq = res.mutatedSequence;
+      state.dnaMutIdx = res.index;
+    } else {
+      state.dnaMutIdx = -1;
+    }
+    state.dnaTranscribing = Boolean(p.transcribe);
+    state.dnaProg = 0;
+    document.getElementById('dna-transcribe').dataset.active = String(state.dnaTranscribing);
+    rebuildDna();
+  } else if (expId === 'bio-neuron') {
+    state.demyelinated = Boolean(p.demyelin);
+    const btn = document.getElementById('neuron-demyelin');
+    btn.dataset.active = String(state.demyelinated);
+    btn.textContent = state.demyelinated ? 'Restaurar Mielina' : 'Simular Desmielinización';
+    if (p.fire) {
+      state.impulseActive = true;
+      state.impulseT = 0;
+      state.synapseProg = 0;
+    }
+  } else if (expId === 'bio-microscopy') {
+    if (p.obj && OBJECTIVE_PRESETS[p.obj]) {
+      state.microObj = p.obj;
+      document.getElementById('micro-obj').value = p.obj;
+    }
+    if (p.fluor && FLUOROPHORE_PRESETS[p.fluor]) {
+      state.microFluor = p.fluor;
+      document.getElementById('micro-fluor').value = p.fluor;
+    }
+    if (p.focus !== undefined && Number.isFinite(Number(p.focus))) {
+      state.microFocusUm = Math.max(-5, Math.min(5, Number(p.focus)));
+      document.getElementById('micro-focus').value = String(state.microFocusUm);
+      document.getElementById('micro-focus-val').textContent = `${state.microFocusUm.toFixed(1)} µm`;
+    }
+    recomputeMicroscopy();
+  } else if (expId === 'bio-cell') {
+    state.cellType = p.cell === CELL_TYPES.VEGETAL ? CELL_TYPES.VEGETAL : CELL_TYPES.ANIMAL;
+    document.getElementById('cell-type').value = state.cellType;
+    if (p.prog !== undefined && Number.isFinite(Number(p.prog))) {
+      state.mitosisProg = Math.max(0, Math.min(1, Number(p.prog)));
+    }
+    state.mitosisPlaying = false;
+    const playBtn = document.getElementById('mitosis-play');
+    playBtn.dataset.active = 'false';
+    playBtn.textContent = 'Animar Mitosis';
+    document.getElementById('mitosis-prog').value = String(state.mitosisProg);
+    document.getElementById('mitosis-prog-val').textContent = `${Math.round(state.mitosisProg * 100)}%`;
+    rebuildCellScene();
+  } else if (expId === 'bio-osmosis') {
+    if (p.cell && OSMOSIS_CELL_PRESETS[p.cell]) {
+      state.osmCellType = p.cell;
+      document.getElementById('osm-cell').value = p.cell;
+    }
+    if (p.sol && SOLUTE_PRESETS[p.sol]) {
+      state.osmSoluteId = p.sol;
+      document.getElementById('osm-solute').value = p.sol;
+    }
+    if (p.conc !== undefined && Number.isFinite(Number(p.conc))) {
+      state.osmExtConcM = Math.max(0.02, Math.min(0.45, Number(p.conc)));
+      document.getElementById('osm-conc').value = String(state.osmExtConcM);
+      document.getElementById('osm-conc-val').textContent = `${state.osmExtConcM.toFixed(2)} M`;
+    }
+    state.osmInteracted = true;
+    rebuildOsmosisScene();
+  } else if (expId === 'chem-vsepr') {
+    if (p.mol) {
+      const mol = getMolecule(p.mol);
+      state.molId = mol.id;
+      document.querySelectorAll('.mol-btn').forEach((b) => {
+        const isTarget = b.dataset.mol === mol.id;
+        b.classList.toggle('btn-solid', isTarget);
+        b.classList.toggle('btn-quiet', !isTarget);
+      });
+    }
+    if (p.temp !== undefined && Number.isFinite(Number(p.temp))) {
+      state.chemTempK = Math.max(100, Math.min(800, Number(p.temp)));
+      document.getElementById('chem-temp').value = String(state.chemTempK);
+      document.getElementById('chem-temp-val').textContent = `${state.chemTempK} K`;
+    }
+    rebuildVsepr(state.molId);
+  } else if (expId === 'chem-kinetics') {
+    if (p.temp !== undefined && Number.isFinite(Number(p.temp))) {
+      state.kinTempK = Math.max(250, Math.min(600, Number(p.temp)));
+      document.getElementById('kin-temp').value = String(state.kinTempK);
+      document.getElementById('kin-temp-val').textContent = `${state.kinTempK} K`;
+    }
+    state.catalyzed = Boolean(p.cat);
+    document.getElementById('kin-catalyst').dataset.active = String(state.catalyzed);
+    catalystRing.visible = state.catalyzed;
+    resetKinetics();
+  } else if (expId === 'chem-ph') {
+    if (p.acid && ACID_PRESETS[p.acid]) {
+      state.phAcid = p.acid;
+      document.getElementById('ph-acid').value = p.acid;
+    }
+    if (p.ind && INDICATORS[p.ind]) {
+      state.phIndicator = p.ind;
+      document.getElementById('ph-indicator').value = p.ind;
+    }
+    if (p.ml !== undefined && Number.isFinite(Number(p.ml))) {
+      state.phBaseMl = Math.max(0, Math.min(50, Number(p.ml)));
+      document.getElementById('ph-base-ml').value = String(state.phBaseMl);
+      document.getElementById('ph-base-ml-val').textContent = `${state.phBaseMl.toFixed(1)} mL`;
+    }
+    rebuildPhScene();
+  } else if (expId === 'chem-gas') {
+    if (p.gas && GAS_SPECIES[p.gas]) {
+      state.gasSpecies = p.gas;
+      document.getElementById('gas-species').value = p.gas;
+    }
+    if (p.vol !== undefined && Number.isFinite(Number(p.vol))) {
+      state.gasVolL = Math.max(6, Math.min(45, Number(p.vol)));
+      document.getElementById('gas-vol').value = String(state.gasVolL);
+      document.getElementById('gas-vol-val').textContent = `${state.gasVolL.toFixed(1)} L`;
+    }
+    if (p.temp !== undefined && Number.isFinite(Number(p.temp))) {
+      state.gasTempK = Math.max(180, Math.min(650, Number(p.temp)));
+      document.getElementById('gas-temp').value = String(state.gasTempK);
+      document.getElementById('gas-temp-val').textContent = `${state.gasTempK} K`;
+    }
+    if (p.moles !== undefined && Number.isFinite(Number(p.moles))) {
+      state.gasMoles = Math.max(0.4, Math.min(2.5, Number(p.moles)));
+      document.getElementById('gas-moles').value = String(state.gasMoles);
+      document.getElementById('gas-moles-val').textContent = `${state.gasMoles.toFixed(1)} mol`;
+    }
+    rebuildGasScene();
+  } else if (expId === 'chem-stoich') {
+    if (p.rxn && REACTION_PRESETS[p.rxn]) {
+      state.stoichRxn = p.rxn;
+      document.getElementById('stoich-rxn').value = p.rxn;
+    }
+    if (p.m1 !== undefined && Number.isFinite(Number(p.m1))) {
+      state.stoichM1 = Math.max(0.5, Math.min(6.0, Number(p.m1)));
+      document.getElementById('stoich-m1').value = String(state.stoichM1);
+      document.getElementById('stoich-m1-val').textContent = `${state.stoichM1.toFixed(2)} mol`;
+    }
+    if (p.m2 !== undefined && Number.isFinite(Number(p.m2))) {
+      state.stoichM2 = Math.max(0.5, Math.min(6.0, Number(p.m2)));
+      document.getElementById('stoich-m2').value = String(state.stoichM2);
+      document.getElementById('stoich-m2-val').textContent = `${state.stoichM2.toFixed(2)} mol`;
+    }
+    rebuildStoichScene();
+  } else if (expId === 'phys-waves') {
+    if (p.freq !== undefined && Number.isFinite(Number(p.freq))) {
+      state.waveParams.frequency = Math.max(0.8, Math.min(2.8, Number(p.freq)));
+      document.getElementById('phys-freq').value = String(state.waveParams.frequency);
+      document.getElementById('phys-freq-val').textContent = `${state.waveParams.frequency.toFixed(1)} Hz`;
+    }
+    if (p.amp !== undefined && Number.isFinite(Number(p.amp))) {
+      state.waveParams.amplitude = Math.max(0.3, Math.min(1.5, Number(p.amp)));
+      document.getElementById('phys-amp').value = String(state.waveParams.amplitude);
+      document.getElementById('phys-amp-val').textContent = state.waveParams.amplitude.toFixed(2);
+    }
+    if (p.phase !== undefined && Number.isFinite(Number(p.phase))) {
+      state.waveParams.phaseOffset = Math.max(0, Math.min(Math.PI, Number(p.phase)));
+      document.getElementById('phys-phase').value = String(state.waveParams.phaseOffset);
+      document.getElementById('phys-phase-val').textContent = `${Math.round((state.waveParams.phaseOffset * 180) / Math.PI)}°`;
+    }
+    if (p.sep !== undefined && Number.isFinite(Number(p.sep))) {
+      state.waveParams.sourceSeparation = Math.max(1.5, Math.min(7.0, Number(p.sep)));
+      document.getElementById('phys-sep').value = String(state.waveParams.sourceSeparation);
+      document.getElementById('phys-sep-val').textContent = `${state.waveParams.sourceSeparation.toFixed(1)} m`;
+    }
+  } else if (expId === 'phys-kepler') {
+    if (p.gm !== undefined && Number.isFinite(Number(p.gm))) {
+      state.keplerGm = Math.max(15, Math.min(60, Number(p.gm)));
+      document.getElementById('kep-mass').value = String(state.keplerGm);
+      document.getElementById('kep-mass-val').textContent = String(state.keplerGm);
+    }
+    if (p.v0 !== undefined && Number.isFinite(Number(p.v0))) {
+      state.keplerV0 = Math.max(1.2, Math.min(4.4, Number(p.v0)));
+      document.getElementById('kep-vel').value = String(state.keplerV0);
+      document.getElementById('kep-vel-val').textContent = state.keplerV0.toFixed(2);
+    }
+    launchKepler();
+  } else if (expId === 'phys-projectile') {
+    if (p.world && GRAVITY_WORLDS[p.world]) {
+      state.projWorld = p.world;
+      document.getElementById('proj-world').value = p.world;
+    }
+    if (p.v0 !== undefined && Number.isFinite(Number(p.v0))) {
+      state.projV0 = Math.max(8, Math.min(30, Number(p.v0)));
+      document.getElementById('proj-v0').value = String(state.projV0);
+      document.getElementById('proj-v0-val').textContent = `${state.projV0.toFixed(1)} m/s`;
+    }
+    if (p.ang !== undefined && Number.isFinite(Number(p.ang))) {
+      state.projAngleDeg = Math.max(15, Math.min(80, Number(p.ang)));
+      document.getElementById('proj-angle').value = String(state.projAngleDeg);
+      document.getElementById('proj-angle-val').textContent = `${state.projAngleDeg}°`;
+    }
+    if (p.target !== undefined && Number.isFinite(Number(p.target))) {
+      state.projTargetM = Math.max(12, Math.min(45, Number(p.target)));
+      document.getElementById('proj-target').value = String(state.projTargetM);
+      document.getElementById('proj-target-val').textContent = `${state.projTargetM} m`;
+    }
+    state.projT = 0;
+    state.projPlaying = true;
+    lastProjRenderT = -1;
+    rebuildProjectileScene();
+  } else if (expId === 'phys-optics') {
+    if (p.m1 && OPTICAL_MEDIA[p.m1]) {
+      state.optM1 = p.m1;
+      document.getElementById('opt-m1').value = p.m1;
+    }
+    if (p.m2 && OPTICAL_MEDIA[p.m2]) {
+      state.optM2 = p.m2;
+      document.getElementById('opt-m2').value = p.m2;
+    }
+    if (p.ang !== undefined && Number.isFinite(Number(p.ang))) {
+      state.optAngleDeg = Math.max(0, Math.min(80, Number(p.ang)));
+      document.getElementById('opt-angle').value = String(state.optAngleDeg);
+      document.getElementById('opt-angle-val').textContent = `${state.optAngleDeg}°`;
+    }
+    rebuildOpticsScene();
+  } else if (expId === 'phys-circuits') {
+    if (p.topo && validCircTopos.has(p.topo)) {
+      state.circTopo = p.topo;
+      document.getElementById('circ-topo').value = p.topo;
+    }
+    if (p.v !== undefined && Number.isFinite(Number(p.v))) {
+      state.circVolt = Math.max(3, Math.min(24, Number(p.v)));
+      document.getElementById('circ-volt').value = String(state.circVolt);
+      document.getElementById('circ-volt-val').textContent = `${state.circVolt} V`;
+    }
+    if (p.r1 !== undefined && Number.isFinite(Number(p.r1))) {
+      state.circR1 = Math.max(2, Math.min(24, Number(p.r1)));
+      document.getElementById('circ-r1').value = String(state.circR1);
+      document.getElementById('circ-r1-val').textContent = `${state.circR1} Ω`;
+    }
+    if (p.r2 !== undefined && Number.isFinite(Number(p.r2))) {
+      state.circR2 = Math.max(2, Math.min(24, Number(p.r2)));
+      document.getElementById('circ-r2').value = String(state.circR2);
+      document.getElementById('circ-r2-val').textContent = `${state.circR2} Ω`;
+    }
+    state.circSwitch = Boolean(p.sw);
+    const swBtn = document.getElementById('circ-switch');
+    swBtn.dataset.active = String(state.circSwitch);
+    swBtn.textContent = state.circSwitch ? 'Interruptor: ON' : 'Interruptor: OFF';
+    rebuildCircuitScene();
+  }
+
+  state.activeCaseId = caseItem.id;
+  renderBookCases(expId);
+  syncPanel(true);
 }
 
 function updateMissionUi(expId = state.exp, justUnlocked = false) {
@@ -1122,6 +1817,11 @@ function setHsMode(enabled, syncUrl = true) {
   btnModeHs.textContent = state.hsMode ? 'Modo Bachillerato' : 'Modo Avanzado';
   missionCard.classList.toggle('is-hidden', !state.hsMode);
   everydayBox.classList.toggle('is-hidden', !state.hsMode);
+  if (bookCasesSection) bookCasesSection.classList.toggle('is-hidden', !state.hsMode);
+  if (textbookTrapSection) textbookTrapSection.classList.toggle('is-hidden', !state.hsMode);
+  if (workedProblemSection) workedProblemSection.classList.toggle('is-hidden', !state.hsMode);
+  if (conceptBridgeSection) conceptBridgeSection.classList.toggle('is-hidden', !state.hsMode);
+  if (homeLabSection) homeLabSection.classList.toggle('is-hidden', !state.hsMode);
   if (syncUrl) syncShareableUrl();
   updatePlotDockClearance();
   setTimeout(resize, 60);
@@ -1161,11 +1861,14 @@ function syncPanel(shouldEvaluateMission = true) {
     exp === 'bio-neuron' ||
     exp === 'bio-microscopy' ||
     exp === 'bio-cell' ||
+    exp === 'bio-osmosis' ||
     exp === 'chem-kinetics' ||
     exp === 'chem-ph' ||
     exp === 'chem-gas' ||
+    exp === 'chem-stoich' ||
     exp === 'phys-projectile' ||
-    exp === 'phys-optics';
+    exp === 'phys-optics' ||
+    exp === 'phys-circuits';
   plotWrap.classList.toggle('hidden', !showPlot);
   plotWrap.classList.toggle('micro-mode', exp === 'bio-microscopy');
   if (exp === 'bio-microscopy') {
@@ -1248,6 +1951,26 @@ function syncPanel(shouldEvaluateMission = true) {
     drawCellMitosisPlot(plotCtx, plotCanvas.width, plotCanvas.height, cs);
     hudTelemetry.textContent = `${labelType} · ${ms.stageNameEs} · ${ms.dnaContentC.toFixed(1)}C`;
     statusLine.textContent = `1D Mitosis (${labelType}): ${ms.stageNameEs} (${Math.round(state.mitosisProg * 100)}%).`;
+  } else if (exp === 'bio-osmosis') {
+    const os = getOsmosisState();
+    const osm = computeOsmosisState({
+      cellType: state.osmCellType,
+      soluteId: state.osmSoluteId,
+      extConcentrationM: state.osmExtConcM,
+    });
+    const cellLabel = state.osmCellType === 'vegetal' ? 'Vegetal' : 'Eritrocito';
+    panelTitle.textContent = `1E · Ósmosis (${cellLabel})`;
+    panelFormula.textContent = `Π = i·M·R·T · Ext ${osm.extOsmolarityMosm.toFixed(0)} vs Int ${osm.intOsmolarityMosm.toFixed(0)} mOsm/L`;
+    m1Label.textContent = 'Tonicidad'; m1Val.textContent = osm.tonicity;
+    m2Label.textContent = 'Volumen'; m2Val.textContent = `${osm.volumeRatio.toFixed(2)} V₀`;
+    m3Label.textContent = 'Estado'; m3Val.textContent = osm.cellState;
+    panelReadout.textContent = `Flujo neto de agua: ${osm.waterFlowDirection} · ΔΠ = ${osm.deltaPiAtm.toFixed(2)} atm · Turgencia = ${osm.turgorPressureMpa.toFixed(2)} MPa.`;
+    panelGuide.textContent = `Soluto ${state.osmSoluteId} (i=${osm.iFactor.toFixed(2)}) a ${state.osmExtConcM.toFixed(2)} M. Compara cómo la pared celular vegetal soporta medios hipotónicos sin estallar.`;
+    plotTitle.textContent = 'Volumen Celular (V/V₀)';
+    plotValue.textContent = `${osm.volumeRatio.toFixed(2)}x`;
+    drawOsmosisPlot(plotCtx, plotCanvas.width, plotCanvas.height, os);
+    hudTelemetry.textContent = `${cellLabel} · ${osm.tonicity} · ${osm.extOsmolarityMosm.toFixed(0)} mOsm/L`;
+    statusLine.textContent = `1E Ósmosis (${cellLabel}): ${osm.tonicity}, agua ${osm.waterFlowDirection.toLowerCase()} (${osm.cellState}).`;
   } else if (exp === 'chem-vsepr') {
     const mol = getMolecule(state.molId);
     const mass = molarMass(state.molId);
@@ -1309,6 +2032,34 @@ function syncPanel(shouldEvaluateMission = true) {
     drawGasIsothermPlot(plotCtx, plotCanvas.width, plotCanvas.height, gs);
     hudTelemetry.textContent = `${gas.gasId} · ${gas.pressureAtm.toFixed(2)} atm · ${gas.temperatureK} K`;
     statusLine.textContent = `2D Gas Ideal (${gas.gasId}): P = ${gas.pressureAtm.toFixed(2)} atm, V = ${gas.volumeL.toFixed(1)} L, T = ${gas.temperatureK} K.`;
+  } else if (exp === 'chem-stoich') {
+    const ss = getStoichState();
+    const rxn = REACTION_PRESETS[state.stoichRxn] || REACTION_PRESETS.AGUA;
+    const res = computeLimitingReactant({
+      reactionId: rxn.id,
+      reactantMoles: [state.stoichM1, state.stoichM2],
+    });
+    const bal = checkEquationBalance(
+      rxn.id,
+      rxn.reactants.map((r) => r.trueCoeff),
+      rxn.products.map((p) => p.trueCoeff),
+    );
+    const totalProdMol = res.productsFormed.reduce((acc, p) => acc + p.molesFormed, 0);
+    const excessTxt = res.excessReactants.length > 0
+      ? res.excessReactants.map((ex) => `${ex.formula}: ${ex.leftoverMoles.toFixed(2)} mol`).join(', ')
+      : '0 mol (mezcla exacta)';
+    panelTitle.textContent = `2E · Estequiometría (${rxn.id})`;
+    panelFormula.textContent = `${bal.equationText} · Lavoisier: ${res.totalMassBeforeG.toFixed(1)} g = ${res.totalMassAfterG.toFixed(1)} g`;
+    m1Label.textContent = 'Limitante'; m1Val.textContent = res.limitingFormula;
+    m2Label.textContent = 'Productos'; m2Val.textContent = `${totalProdMol.toFixed(2)} mol`;
+    m3Label.textContent = 'Masa'; m3Val.textContent = `${res.totalMassAfterG.toFixed(1)} g`;
+    panelReadout.textContent = `Exceso sobrante: ${excessTxt} · ${res.productsFormed.map((p) => `${p.formula} ${p.molesFormed.toFixed(2)} mol (${p.theoreticalMassG.toFixed(1)} g)`).join(', ')}.`;
+    panelGuide.textContent = `${rxn.nameEs}: ${rxn.everydayContextEs}`;
+    plotTitle.textContent = 'Balance Molar (mol)';
+    plotValue.textContent = `Lim: ${res.limitingFormula}`;
+    drawStoichiometryPlot(plotCtx, plotCanvas.width, plotCanvas.height, ss);
+    hudTelemetry.textContent = `${rxn.id} · Lim ${res.limitingFormula} · ${totalProdMol.toFixed(2)} mol`;
+    statusLine.textContent = `2E Estequiometría (${rxn.id}): reactivo limitante ${res.limitingFormula}, ${totalProdMol.toFixed(2)} mol de producto.`;
   } else if (exp === 'phys-waves') {
     const lam = wavelengthMeters(state.waveParams.waveSpeedMs, state.waveParams.frequency);
     const reg = interferenceType(state.waveParams.phaseOffset);
@@ -1352,7 +2103,30 @@ function syncPanel(shouldEvaluateMission = true) {
     hudTelemetry.textContent = `${world.id} · R=${pm.rangeM.toFixed(1)} m · ${state.projAngleDeg}°`;
     statusLine.textContent = `3C Proyectiles (${world.id}): alcance ${pm.rangeM.toFixed(1)} m vs diana ${state.projTargetM} m.`;
   } else if (exp === 'phys-optics') {
-    const os = getOpticsState();
+    if (state.exp === 'phys-circuits') {
+    const circ = computeCircuitState({
+      topology: state.circTopo,
+      voltageV: state.circVolt,
+      resistancesOhm: [state.circR1, state.circR2, state.circR3],
+      fuseLimitA: 8.0,
+      switchClosed: state.circSwitch,
+    });
+    return {
+      timestamp_s: ts,
+      module: state.exp,
+      topology: circ.topology,
+      voltage_V: circ.voltageV,
+      r1_ohm: state.circR1,
+      r2_ohm: state.circR2,
+      r3_ohm: state.circR3,
+      req_ohm: Math.round(circ.equivalentResistanceOhm * 1000) / 1000,
+      current_A: Math.round(circ.totalCurrentA * 1000) / 1000,
+      power_W: Math.round(circ.totalPowerW * 100) / 100,
+      switch_closed: circ.switchClosed,
+      fuse_blown: circ.fuseBlown,
+    };
+  }
+  const os = getOpticsState();
     const snell = computeSnellRefraction(os);
     const critTxt = snell.criticalAngleDeg !== null ? `${snell.criticalAngleDeg.toFixed(1)}°` : 'N/A';
     panelTitle.textContent = `3D · Snell (${state.optM1} -> ${state.optM2})`;
@@ -1373,7 +2147,37 @@ function syncPanel(shouldEvaluateMission = true) {
     statusLine.textContent = snell.totalInternalReflection
       ? `3D Snell: Reflexión Interna Total activa (${state.optM1} -> ${state.optM2}, θ₁=${state.optAngleDeg}°).`
       : `3D Snell: ${state.optM1} -> ${state.optM2}, θ₁=${state.optAngleDeg}°, θ₂=${snell.refractedDeg.toFixed(1)}°.`;
+  } else if (exp === 'phys-circuits') {
+    const cs = getCircuitState();
+    const circ = computeCircuitState({
+      topology: state.circTopo,
+      voltageV: state.circVolt,
+      resistancesOhm: [state.circR1, state.circR2, state.circR3],
+      fuseLimitA: 8.0,
+      switchClosed: state.circSwitch,
+    });
+    const topoName = state.circTopo.charAt(0).toUpperCase() + state.circTopo.slice(1);
+    panelTitle.textContent = `3E · Circuitos DC (${topoName})`;
+    panelFormula.textContent = `I = V / Req = ${circ.voltageV} / ${circ.equivalentResistanceOhm.toFixed(2)} = ${circ.totalCurrentA.toFixed(2)} A · P = ${circ.totalPowerW.toFixed(1)} W`;
+    m1Label.textContent = 'Req'; m1Val.textContent = `${circ.equivalentResistanceOhm.toFixed(2)} Ω`;
+    m2Label.textContent = 'Corriente'; m2Val.textContent = `${circ.totalCurrentA.toFixed(2)} A`;
+    m3Label.textContent = 'Potencia'; m3Val.textContent = circ.fuseBlown ? 'FUSIBLE' : `${circ.totalPowerW.toFixed(1)} W`;
+    panelReadout.textContent = circ.fuseBlown
+      ? `Sobrecarga: corriente ${circ.rawCurrentA.toFixed(2)} A superó el fusible de ${circ.fuseLimitA.toFixed(1)} A. Baja V o sube R.`
+      : !circ.switchClosed
+        ? 'Interruptor abierto: sin flujo de electrones (I = 0.00 A, P = 0.0 W).'
+        : `R₁=${state.circR1} Ω, R₂=${state.circR2} Ω, R₃=${state.circR3} Ω · KVL y KCL verificadas en vivo.`;
+    panelGuide.textContent = 'Compara cómo en paralelo cada rama recibe el voltaje completo V y baja Req, mientras en serie la misma corriente cruza las 3 bombillas.';
+    plotTitle.textContent = 'Potencia (W) y Corriente (A)';
+    plotValue.textContent = circ.fuseBlown ? 'FUSIBLE' : `${circ.totalPowerW.toFixed(1)} W`;
+    drawCircuitPlot(plotCtx, plotCanvas.width, plotCanvas.height, cs);
+    hudTelemetry.textContent = `${topoName} · Req=${circ.equivalentResistanceOhm.toFixed(1)} Ω · ${circ.totalPowerW.toFixed(1)} W`;
+    statusLine.textContent = circ.fuseBlown
+      ? `3E Circuitos: fusible quemado (${circ.rawCurrentA.toFixed(2)} A > 8.0 A).`
+      : `3E Circuitos (${topoName}): V=${state.circVolt} V, I=${circ.totalCurrentA.toFixed(2)} A, P=${circ.totalPowerW.toFixed(1)} W.`;
   }
+
+  renderTextbookTutor(exp);
 
   if (shouldEvaluateMission) {
     unlockedMsg = evaluateCurrentMission(true);
@@ -1404,6 +2208,14 @@ function getShareableParams() {
   if (state.exp === 'bio-cell') {
     return { cell: state.cellType, prog: state.mitosisProg.toFixed(2), ...modeExtra };
   }
+  if (state.exp === 'bio-osmosis') {
+    return {
+      cell: state.osmCellType,
+      sol: state.osmSoluteId,
+      conc: state.osmExtConcM.toFixed(2),
+      ...modeExtra,
+    };
+  }
   if (state.exp === 'chem-vsepr') return { mol: state.molId, temp: state.chemTempK, ...modeExtra };
   if (state.exp === 'chem-kinetics') {
     return { temp: state.kinTempK, cat: state.catalyzed ? '1' : '0', ...modeExtra };
@@ -1417,6 +2229,14 @@ function getShareableParams() {
       vol: state.gasVolL.toFixed(1),
       temp: state.gasTempK,
       mol: state.gasMoles.toFixed(1),
+      ...modeExtra,
+    };
+  }
+  if (state.exp === 'chem-stoich') {
+    return {
+      rxn: state.stoichRxn,
+      m1: state.stoichM1.toFixed(2),
+      m2: state.stoichM2.toFixed(2),
       ...modeExtra,
     };
   }
@@ -1438,6 +2258,16 @@ function getShareableParams() {
       ang: state.projAngleDeg,
       v0: state.projV0.toFixed(1),
       target: state.projTargetM,
+      ...modeExtra,
+    };
+  }
+  if (state.exp === 'phys-circuits') {
+    return {
+      topo: state.circTopo,
+      v: state.circVolt,
+      r1: state.circR1,
+      r2: state.circR2,
+      sw: state.circSwitch ? '1' : '0',
       ...modeExtra,
     };
   }
@@ -1511,6 +2341,27 @@ function buildTelemetrySample(timestampSec) {
       daughter_cells: ms.daughterCells,
     };
   }
+  if (state.exp === 'bio-osmosis') {
+    const osm = computeOsmosisState({
+      cellType: state.osmCellType,
+      soluteId: state.osmSoluteId,
+      extConcentrationM: state.osmExtConcM,
+    });
+    return {
+      timestamp_s: ts,
+      module: state.exp,
+      cell_type: osm.cellType,
+      solute: osm.soluteId,
+      ext_conc_M: osm.extConcentrationM,
+      ext_osm_mOsm_L: osm.extOsmolarityMosm,
+      int_osm_mOsm_L: osm.intOsmolarityMosm,
+      delta_pi_atm: osm.deltaPiAtm,
+      turgor_MPa: osm.turgorPressureMpa,
+      volume_ratio: osm.volumeRatio,
+      tonicity: osm.tonicity,
+      cell_state: osm.cellState,
+    };
+  }
   if (state.exp === 'chem-vsepr') {
     const mol = getMolecule(state.molId);
     return {
@@ -1563,6 +2414,24 @@ function buildTelemetrySample(timestampSec) {
       density_g_L: Math.round(gas.densityGL * 1000) / 1000,
     };
   }
+  if (state.exp === 'chem-stoich') {
+    const res = computeLimitingReactant({
+      reactionId: state.stoichRxn,
+      reactantMoles: [state.stoichM1, state.stoichM2],
+    });
+    const totalProdMol = res.productsFormed.reduce((acc, p) => acc + p.molesFormed, 0);
+    return {
+      timestamp_s: ts,
+      module: state.exp,
+      reaction: state.stoichRxn,
+      moles_A: state.stoichM1,
+      moles_B: state.stoichM2,
+      limiting_reactant: res.limitingFormula,
+      product_moles: Math.round(totalProdMol * 1000) / 1000,
+      mass_before_g: Math.round(res.totalMassBeforeG * 100) / 100,
+      mass_after_g: Math.round(res.totalMassAfterG * 100) / 100,
+    };
+  }
   if (state.exp === 'phys-waves') {
     const lam = wavelengthMeters(DEFAULT_WAVE_PARAMS.waveSpeedMs, state.waveParams.frequency);
     return {
@@ -1610,6 +2479,29 @@ function buildTelemetrySample(timestampSec) {
       total_energy_J: sample.totalEnergyJ,
     };
   }
+  if (state.exp === 'phys-circuits') {
+    const circ = computeCircuitState({
+      topology: state.circTopo,
+      voltageV: state.circVolt,
+      resistancesOhm: [state.circR1, state.circR2, state.circR3],
+      fuseLimitA: 8.0,
+      switchClosed: state.circSwitch,
+    });
+    return {
+      timestamp_s: ts,
+      module: state.exp,
+      topology: circ.topology,
+      voltage_V: circ.voltageV,
+      r1_ohm: state.circR1,
+      r2_ohm: state.circR2,
+      r3_ohm: state.circR3,
+      req_ohm: Math.round(circ.equivalentResistanceOhm * 1000) / 1000,
+      current_A: Math.round(circ.totalCurrentA * 1000) / 1000,
+      power_W: Math.round(circ.totalPowerW * 100) / 100,
+      switch_closed: circ.switchClosed,
+      fuse_blown: circ.fuseBlown,
+    };
+  }
   const os = getOpticsState();
   const snell = computeSnellRefraction(os);
   return {
@@ -1637,6 +2529,7 @@ function recordTelemetrySample(timestampSec) {
 function selectExperiment(expId, evaluateOnSelect = false) {
   if (!groups[expId]) return;
   state.exp = expId;
+  state.activeCaseId = null;
   telemetryLog = [];
   telemetryLastSampleT = -1;
   state.mitosisPlaying = false;
@@ -1657,24 +2550,30 @@ function selectExperiment(expId, evaluateOnSelect = false) {
   });
 
   if (expId === 'bio-cell') rebuildCellScene();
+  else if (expId === 'bio-osmosis') rebuildOsmosisScene();
   else if (expId === 'chem-ph') rebuildPhScene();
   else if (expId === 'chem-gas') rebuildGasScene();
+  else if (expId === 'chem-stoich') rebuildStoichScene();
   else if (expId === 'phys-projectile') rebuildProjectileScene();
   else if (expId === 'phys-optics') rebuildOpticsScene();
+  else if (expId === 'phys-circuits') rebuildCircuitScene();
 
   const cams = {
     'bio-dna': { pos: [0, 0.8, 19.5], look: [0, 0, 0] },
     'bio-neuron': { pos: [1.2, 3.8, 18.5], look: [0, 0, 0] },
     'bio-microscopy': { pos: [6.2, 5.2, 8.8], look: [0, 0, 0] },
     'bio-cell': { pos: [0, 0.7, 9.8], look: [0, 0, 0] },
+    'bio-osmosis': { pos: [0, 1.8, 10.5], look: [0, 0, 0] },
     'chem-vsepr': { pos: [0, 1.2, 8.2], look: [0, 0, 0] },
     'chem-kinetics': { pos: [6.5, 4.5, 11.5], look: [0, 0, 0] },
     'chem-ph': { pos: [2.2, 2.1, 12.2], look: [0, 1.45, 0] },
     'chem-gas': { pos: [2.6, 2.0, 12.0], look: [0.35, 1.1, 0] },
+    'chem-stoich': { pos: [0, 2.2, 10.8], look: [0, 0, 0] },
     'phys-waves': { pos: [0, 10.5, 14.5], look: [0, 0, 0] },
     'phys-kepler': { pos: [0, 14.5, 16.5], look: [0, 0, 0] },
     'phys-projectile': { pos: [0.2, 2.0, 14.5], look: [0, 0.6, 0] },
     'phys-optics': { pos: [0.6, 0.4, 11.4], look: [0, 0, 0] },
+    'phys-circuits': { pos: [0, 4.8, 9.6], look: [0, 0, 0] },
   };
   const camCfg = cams[expId];
   state.camTarget.set(...camCfg.pos);
@@ -1685,6 +2584,9 @@ function selectExperiment(expId, evaluateOnSelect = false) {
     controls.target.copy(state.camLook);
   }
   renderQuiz(expId);
+  renderBookCases(expId);
+  renderConceptBridge(expId);
+  renderHomeLab(expId);
   syncPanel(evaluateOnSelect);
 }
 
@@ -2046,6 +2948,87 @@ document.getElementById('opt-angle').addEventListener('input', (e) => {
   syncPanel(true);
 });
 
+// 1E Osmosis
+document.getElementById('osm-cell').addEventListener('change', (e) => {
+  if (OSMOSIS_CELL_PRESETS[e.target.value]) {
+    state.osmCellType = e.target.value;
+    state.osmInteracted = true;
+    rebuildOsmosisScene();
+    syncPanel(true);
+  }
+});
+document.getElementById('osm-solute').addEventListener('change', (e) => {
+  if (SOLUTE_PRESETS[e.target.value]) {
+    state.osmSoluteId = e.target.value;
+    state.osmInteracted = true;
+    rebuildOsmosisScene();
+    syncPanel(true);
+  }
+});
+document.getElementById('osm-conc').addEventListener('input', (e) => {
+  state.osmExtConcM = Number(e.target.value);
+  state.osmInteracted = true;
+  document.getElementById('osm-conc-val').textContent = `${state.osmExtConcM.toFixed(2)} M`;
+  rebuildOsmosisScene();
+  syncPanel(true);
+});
+
+// 2E Stoichiometry
+document.getElementById('stoich-rxn').addEventListener('change', (e) => {
+  if (REACTION_PRESETS[e.target.value]) {
+    state.stoichRxn = e.target.value;
+    rebuildStoichScene();
+    syncPanel(true);
+  }
+});
+document.getElementById('stoich-m1').addEventListener('input', (e) => {
+  state.stoichM1 = Number(e.target.value);
+  document.getElementById('stoich-m1-val').textContent = `${state.stoichM1.toFixed(2)} mol`;
+  rebuildStoichScene();
+  syncPanel(true);
+});
+document.getElementById('stoich-m2').addEventListener('input', (e) => {
+  state.stoichM2 = Number(e.target.value);
+  document.getElementById('stoich-m2-val').textContent = `${state.stoichM2.toFixed(2)} mol`;
+  rebuildStoichScene();
+  syncPanel(true);
+});
+
+// 3E DC Circuits
+const validCircTopos = new Set(CIRCUIT_TOPOLOGIES.map((t) => t.id));
+document.getElementById('circ-topo').addEventListener('change', (e) => {
+  if (validCircTopos.has(e.target.value)) {
+    state.circTopo = e.target.value;
+    rebuildCircuitScene();
+    syncPanel(true);
+  }
+});
+document.getElementById('circ-volt').addEventListener('input', (e) => {
+  state.circVolt = Number(e.target.value);
+  document.getElementById('circ-volt-val').textContent = `${state.circVolt} V`;
+  rebuildCircuitScene();
+  syncPanel(true);
+});
+document.getElementById('circ-r1').addEventListener('input', (e) => {
+  state.circR1 = Number(e.target.value);
+  document.getElementById('circ-r1-val').textContent = `${state.circR1} Ω`;
+  rebuildCircuitScene();
+  syncPanel(true);
+});
+document.getElementById('circ-r2').addEventListener('input', (e) => {
+  state.circR2 = Number(e.target.value);
+  document.getElementById('circ-r2-val').textContent = `${state.circR2} Ω`;
+  rebuildCircuitScene();
+  syncPanel(true);
+});
+document.getElementById('circ-switch').addEventListener('click', (e) => {
+  state.circSwitch = !state.circSwitch;
+  e.currentTarget.dataset.active = String(state.circSwitch);
+  e.currentTarget.textContent = state.circSwitch ? 'Interruptor: ON' : 'Interruptor: OFF';
+  rebuildCircuitScene();
+  syncPanel(true);
+});
+
 // Export & Shell actions
 document.getElementById('btn-export-csv').addEventListener('click', () => {
   const samples = telemetryLog.length > 0 ? telemetryLog : [buildTelemetrySample(clock.getElapsedTime())];
@@ -2090,6 +3073,15 @@ btnPanel.addEventListener('click', () => {
 document.getElementById('btn-close-panel').addEventListener('click', () => {
   setPanelOpen(false);
 });
+if (bridgeJumpBtn) {
+  bridgeJumpBtn.addEventListener('click', () => {
+    const targetId = bridgeJumpBtn.dataset.targetModule;
+    const targetDisc = MODULE_DISCIPLINE_MAP[targetId];
+    if (targetId && targetDisc) {
+      selectDiscipline(targetDisc, targetId);
+    }
+  });
+}
 
 function resize() {
   const w = stageWrap.clientWidth;
@@ -2138,8 +3130,74 @@ function applyInitialShareableState() {
       document.getElementById('micro-focus-val').textContent = `${state.microFocusUm.toFixed(1)} µm`;
     }
     if (params.cell === CELL_TYPES.ANIMAL || params.cell === CELL_TYPES.VEGETAL) {
-      state.cellType = params.cell;
-      document.getElementById('cell-type').value = params.cell;
+      if (moduleId === 'bio-osmosis' && params.cell === 'vegetal') {
+        state.osmCellType = 'vegetal';
+        document.getElementById('osm-cell').value = 'vegetal';
+      } else {
+        state.cellType = params.cell;
+        document.getElementById('cell-type').value = params.cell;
+      }
+    }
+    if (moduleId === 'bio-osmosis') {
+      if (params.cell && OSMOSIS_CELL_PRESETS[params.cell.toLowerCase()]) {
+        state.osmCellType = params.cell.toLowerCase();
+        document.getElementById('osm-cell').value = state.osmCellType;
+      }
+      if (params.sol) {
+        const solKey = Object.keys(SOLUTE_PRESETS).find((k) => k.toLowerCase() === params.sol.toLowerCase());
+        if (solKey) {
+          state.osmSoluteId = solKey;
+          document.getElementById('osm-solute').value = solKey;
+        }
+      }
+      if (params.conc !== undefined && Number.isFinite(Number(params.conc))) {
+        state.osmExtConcM = Math.max(0.02, Math.min(0.45, Number(params.conc)));
+        document.getElementById('osm-conc').value = String(state.osmExtConcM);
+        document.getElementById('osm-conc-val').textContent = `${state.osmExtConcM.toFixed(2)} M`;
+      }
+    }
+    if (moduleId === 'chem-stoich') {
+      if (params.rxn && REACTION_PRESETS[params.rxn.toUpperCase()]) {
+        state.stoichRxn = params.rxn.toUpperCase();
+        document.getElementById('stoich-rxn').value = state.stoichRxn;
+      }
+      if (params.m1 !== undefined && Number.isFinite(Number(params.m1))) {
+        state.stoichM1 = Math.max(0.5, Math.min(6.0, Number(params.m1)));
+        document.getElementById('stoich-m1').value = String(state.stoichM1);
+        document.getElementById('stoich-m1-val').textContent = `${state.stoichM1.toFixed(2)} mol`;
+      }
+      if (params.m2 !== undefined && Number.isFinite(Number(params.m2))) {
+        state.stoichM2 = Math.max(0.5, Math.min(6.0, Number(params.m2)));
+        document.getElementById('stoich-m2').value = String(state.stoichM2);
+        document.getElementById('stoich-m2-val').textContent = `${state.stoichM2.toFixed(2)} mol`;
+      }
+    }
+    if (moduleId === 'phys-circuits') {
+      if (params.topo && validCircTopos.has(params.topo.toLowerCase())) {
+        state.circTopo = params.topo.toLowerCase();
+        document.getElementById('circ-topo').value = state.circTopo;
+      }
+      if (params.v !== undefined && Number.isFinite(Number(params.v))) {
+        state.circVolt = Math.max(3, Math.min(24, Number(params.v)));
+        document.getElementById('circ-volt').value = String(state.circVolt);
+        document.getElementById('circ-volt-val').textContent = `${state.circVolt} V`;
+      }
+      if (params.r1 !== undefined && Number.isFinite(Number(params.r1))) {
+        state.circR1 = Math.max(2, Math.min(24, Number(params.r1)));
+        document.getElementById('circ-r1').value = String(state.circR1);
+        document.getElementById('circ-r1-val').textContent = `${state.circR1} Ω`;
+      }
+      if (params.r2 !== undefined && Number.isFinite(Number(params.r2))) {
+        state.circR2 = Math.max(2, Math.min(24, Number(params.r2)));
+        document.getElementById('circ-r2').value = String(state.circR2);
+        document.getElementById('circ-r2-val').textContent = `${state.circR2} Ω`;
+      }
+      if (params.sw === '0' || params.sw === 'false') {
+        state.circSwitch = false;
+        const swBtn = document.getElementById('circ-switch');
+        swBtn.dataset.active = 'false';
+        swBtn.textContent = 'Interruptor: OFF';
+      }
     }
     if (params.prog !== undefined && Number.isFinite(Number(params.prog))) {
       state.mitosisProg = Math.max(0, Math.min(1, Number(params.prog)));
@@ -2275,32 +3333,44 @@ function applyInitialShareableState() {
     rebuildDna();
     loadSyntheticMicroSample(state.microSeed, false);
     rebuildCellScene();
+    rebuildOsmosisScene();
     rebuildVsepr(state.molId);
     resetKinetics();
     rebuildPhScene();
     rebuildGasScene();
+    rebuildStoichScene();
     launchKepler();
     state.projT = computeProjectileMetrics(getProjectileState()).flightTimeS * 0.36;
     rebuildProjectileScene();
     rebuildOpticsScene();
+    rebuildCircuitScene();
     setHsMode(state.hsMode, false);
     selectDiscipline(discipline, moduleId);
+    if (!document.body.classList.contains('reel-mode')) {
+      setPanelOpen(window.innerWidth > 860);
+    }
     return;
   }
 
   rebuildDna();
   loadSyntheticMicroSample(state.microSeed, false);
   rebuildCellScene();
+  rebuildOsmosisScene();
   rebuildVsepr(state.molId);
   resetKinetics();
   rebuildPhScene();
   rebuildGasScene();
+  rebuildStoichScene();
   launchKepler();
   state.projT = computeProjectileMetrics(getProjectileState()).flightTimeS * 0.36;
   rebuildProjectileScene();
   rebuildOpticsScene();
+  rebuildCircuitScene();
   setHsMode(true, false);
   selectDiscipline('bio');
+  if (!document.body.classList.contains('reel-mode')) {
+    setPanelOpen(window.innerWidth > 860);
+  }
 }
 
 applyInitialShareableState();
@@ -2481,6 +3551,12 @@ function animate() {
       state.optPulsePhase = (state.optPulsePhase + 0.05) % 1;
       rebuildOpticsScene();
     }
+  } else if (state.exp === 'bio-osmosis') {
+    updateOsmosisParticles(groups['bio-osmosis'], dt * (reducedMotion ? 0.3 : 1), getOsmosisState());
+  } else if (state.exp === 'chem-stoich') {
+    groups['chem-stoich'].rotation.y += dt * 0.08 * spinScale;
+  } else if (state.exp === 'phys-circuits') {
+    updateCircuitElectrons(groups['phys-circuits'], dt * (reducedMotion ? 0.3 : 1), getCircuitState());
   }
 
   if (telemetryLastSampleT < 0 || t - telemetryLastSampleT >= 0.25) {

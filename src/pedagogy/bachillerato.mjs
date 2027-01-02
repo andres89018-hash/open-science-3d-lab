@@ -1,21 +1,27 @@
 /**
- * @fileoverview Pedagogia interactiva de Bachillerato para open-science-3d-lab v4.0.0.
+ * @fileoverview Pedagogia interactiva de Bachillerato para open-science-3d-lab v5.1.0.
  * ES module puro, 0 dependencias externas y predicados deterministicos sobre telemetria SI.
  */
+
+import { getConceptBridge } from './concept_bridges.mjs';
+import { getHomeLabExperiment } from './home_labs.mjs';
 
 const MODULE_META = Object.freeze({
   'bio-dna': Object.freeze({ titleEs: '1A · ADN y ARNm', areaEs: 'Biología' }),
   'bio-neuron': Object.freeze({ titleEs: '1B · Neurona y Sinapsis', areaEs: 'Biología' }),
   'bio-microscopy': Object.freeze({ titleEs: '1C · Microscopía y Bioimagen', areaEs: 'Biología' }),
   'bio-cell': Object.freeze({ titleEs: '1D · Mitosis y Célula', areaEs: 'Biología' }),
+  'bio-osmosis': Object.freeze({ titleEs: '1E · Ósmosis y Tonicidad', areaEs: 'Biología' }),
   'chem-vsepr': Object.freeze({ titleEs: '2A · VSEPR y Polaridad', areaEs: 'Química' }),
   'chem-kinetics': Object.freeze({ titleEs: '2B · Cinética y Catálisis', areaEs: 'Química' }),
   'chem-ph': Object.freeze({ titleEs: '2C · Escala de pH y Titulación', areaEs: 'Química' }),
   'chem-gas': Object.freeze({ titleEs: '2D · Ley de los Gases Ideales', areaEs: 'Química' }),
+  'chem-stoich': Object.freeze({ titleEs: '2E · Balanceo y Reactivo Limitante', areaEs: 'Química' }),
   'phys-waves': Object.freeze({ titleEs: '3A · Ondas 3D e Interferencia', areaEs: 'Física' }),
   'phys-kepler': Object.freeze({ titleEs: '3B · Órbitas de Kepler', areaEs: 'Física' }),
   'phys-projectile': Object.freeze({ titleEs: '3C · Movimiento Parabólico', areaEs: 'Física' }),
   'phys-optics': Object.freeze({ titleEs: '3D · Óptica y Ley de Snell', areaEs: 'Física' }),
+  'phys-circuits': Object.freeze({ titleEs: '3E · Circuitos de Ohm (Serie y Paralelo)', areaEs: 'Física' }),
 });
 
 function deepFreeze(value) {
@@ -315,6 +321,78 @@ export const BACHILLERATO_GUIDES = deepFreeze({
       explain: 'Solo ocurre cuando n1 > n2 y el ángulo de incidencia supera el ángulo crítico arcsin(n2 / n1).',
     },
   },
+  'bio-osmosis': {
+    gradeLevelEs: 'Biología · 3.º a 5.º año',
+    everydayAnalogyEs:
+      'Aliñar una ensalada con sal la marchita porque el agua sale de las hojas hacia afuera. En cambio, al remojar caraotas en agua pura se hinchan porque el agua entra; por eso en los hospitales se usa suero fisiológico 0.9% que mantiene a los glóbulos rojos en equilibrio.',
+    plainFormulaEs:
+      'La osmolaridad mide la concentración total de solutos y la tonicidad compara el exterior frente al interior celular. El agua siempre cruza la membrana hacia donde hay mayor osmolaridad (de hipotónico a hipertónico) hasta equilibrarse.',
+    mission: {
+      id: '1E',
+      titleEs: 'Turgencia vegetal o suero isotónico',
+      goalEs: 'Logra Turgencia en la célula vegetal o equilibrio Isotónico en el glóbulo rojo sin reventarlo.',
+      hintEs: 'Coloca la célula vegetal en medio hipotónico para verla turgente, o ajusta el suero a isotónico para el eritrocito.',
+      badgeEs: 'Equilibrista Osmótico',
+    },
+    quiz: {
+      q: '¿Por qué un glóbulo rojo estalla en agua pura (hipotónica) mientras una célula vegetal se vuelve turgente sin romperse?',
+      options: [
+        'Porque la célula vegetal tiene pared celular rígida que frena el exceso de presión interna',
+        'Porque la célula vegetal no deja entrar nada de agua por su membrana',
+        'Porque el glóbulo rojo siempre bombea sal hacia afuera hasta explotar',
+      ],
+      correct: 0,
+      explain: 'Los glóbulos rojos carecen de pared celular y sufren hemólisis; la pared rígida vegetal resiste la entrada de agua y genera turgencia.',
+    },
+  },
+  'chem-stoich': {
+    gradeLevelEs: 'Química · 3.º a 5.º año',
+    everydayAnalogyEs:
+      'Es igual que armar perros calientes o arepas rellenas: si tienes 10 panes pero solo 6 salchichas, únicamente salen 6 perros calientes y sobran 4 panes. Las salchichas son el reactivo limitante que detiene la producción.',
+    plainFormulaEs:
+      'Según la Ley de Lavoisier la masa se conserva al balancear con coeficientes. Para hallar el reactivo limitante calcula avance = moles / coeficiente para cada reactivo: el menor avance define cuántos moles de producto se forman.',
+    mission: {
+      id: '2E',
+      titleEs: 'Balancea y domina el limitante',
+      goalEs: 'Balancea la ecuación química y produce al menos 2.0 moles de producto identificando el reactivo limitante.',
+      hintEs: 'Ajusta los coeficientes sin alterar subíndices y asegúrate de tener reactivos suficientes para formar >= 2.0 mol.',
+      badgeEs: 'Maestro Estequiométrico',
+    },
+    quiz: {
+      q: 'En una reacción balanceada, ¿cómo se determina con seguridad cuál es el reactivo limitante?',
+      options: [
+        'El que tenga menor masa en gramos al inicio',
+        'El que tenga el menor valor de avance (moles disponibles / coeficiente estequiométrico)',
+        'El que tenga el coeficiente más grande en la ecuación',
+      ],
+      correct: 1,
+      explain: 'El avance = moles / coeficiente compara las cantidades en la proporción exacta de la reacción; el menor valor marca quién se agota primero.',
+    },
+  },
+  'phys-circuits': {
+    gradeLevelEs: 'Física · 4.º a 5.º año',
+    everydayAnalogyEs:
+      'Los enchufes de tu casa están en paralelo: si apagas la licuadora, el televisor sigue encendido con todo el voltaje. En cambio, en las luces navideñas viejas en serie se quema un bombillo y se apaga toda la cadena.',
+    plainFormulaEs:
+      'Ley de Ohm: I = V / Req (la corriente sube cuando baja la resistencia equivalente) y potencia disipada P = I² · R (equivalente a P = V · I). En paralelo, 1/Req = 1/R1 + 1/R2 + ... y todas las ramas reciben el mismo voltaje V.',
+    mission: {
+      id: '3E',
+      titleEs: 'Red doméstica en paralelo',
+      goalEs: 'Conecta el circuito en paralelo encendiendo las 3 bombillas con potencia total >= 20 W sin quemar el fusible.',
+      hintEs: 'Elige topología paralelo, cierra el interruptor y ajusta el voltaje para alcanzar >= 20 W manteniendo segura la corriente.',
+      badgeEs: 'Ingeniero de Circuitos',
+    },
+    quiz: {
+      q: '¿Por qué agregar una bombilla adicional en paralelo disminuye la resistencia equivalente Req del circuito?',
+      options: [
+        'Porque abre un camino adicional para la corriente eléctrica, aumentando la conductancia total',
+        'Porque reduce automáticamente el voltaje de la fuente a la mitad',
+        'Porque los electrones dejan de pasar por las otras bombillas',
+      ],
+      correct: 0,
+      explain: 'Cada rama en paralelo suma un nuevo cauce en 1/Req = 1/R1 + 1/R2 + ..., por lo que Req siempre resulta menor que la resistencia individual más baja.',
+    },
+  },
 });
 
 /**
@@ -375,6 +453,28 @@ export function evaluateMission(moduleId, snapshot = {}) {
       return Boolean(s.hitsTarget === true);
     case 'phys-optics':
       return Boolean(s.totalInternalReflection === true);
+    case 'bio-osmosis':
+      return Boolean(
+        (s.cellType === 'vegetal' && s.cellularState === 'TURGENTE') ||
+          (s.cellType === 'eritrocito' &&
+            s.tonicity === 'ISOTONICO' &&
+            s.interacted === true) ||
+          s.cellularState === 'TURGENTE',
+      );
+    case 'chem-stoich':
+      return Boolean(
+        s.isBalanced === true &&
+          typeof s.productMolesFormed === 'number' &&
+          s.productMolesFormed >= 2.0,
+      );
+    case 'phys-circuits':
+      return Boolean(
+        s.topology === 'paralelo' &&
+          s.switchClosed === true &&
+          !s.fuseBlown &&
+          typeof s.totalPowerW === 'number' &&
+          s.totalPowerW >= 20,
+      );
     default:
       return false;
   }
@@ -434,8 +534,9 @@ export function generateStudentLabReportMarkdown({
 
   const cleanStudent = sanitizeNoEmDash(studentName || 'Estudiante').trim() || 'Estudiante';
   const cleanDate = sanitizeNoEmDash(exportedAt || new Date().toISOString()).trim();
+  const totalModules = Object.keys(MODULE_META).length;
   const safeCompleted = Number.isFinite(Number(completedCount))
-    ? Math.max(0, Math.min(12, Math.trunc(Number(completedCount))))
+    ? Math.max(0, Math.min(totalModules, Math.trunc(Number(completedCount))))
     : 0;
   const cleanReadout = sanitizeNoEmDash(readout).trim();
   const cleanShareUrl = sanitizeNoEmDash(shareUrl).trim();
@@ -450,7 +551,7 @@ export function generateStudentLabReportMarkdown({
     `- **Estudiante:** ${cleanStudent}`,
     `- **Área y nivel:** ${guide.gradeLevelEs}`,
     `- **Fecha:** ${cleanDate}`,
-    `- **Racha de misiones:** ${safeCompleted}/12`,
+    `- **Racha de misiones:** ${safeCompleted}/${totalModules}`,
     '',
     '## En tu día a día',
     guide.everydayAnalogyEs,
@@ -473,6 +574,40 @@ export function generateStudentLabReportMarkdown({
     `## Misión Interactiva (${guide.mission.id}): ${guide.mission.titleEs}`,
     `- **Objetivo:** ${guide.mission.goalEs}`,
     `- **Estado:** ${missionStatusText}`,
+  );
+
+  const bridge = getConceptBridge(modKey);
+  if (bridge) {
+    lines.push(
+      '',
+      '## Puente Interdisciplinario',
+      `- **Conexión:** ${bridge.bridgeTitleEs}`,
+      `- **Módulo conectado:** ${bridge.connectedLabelEs}`,
+      '',
+      bridge.bridgeInsightEs,
+    );
+  }
+
+  const homeLab = getHomeLabExperiment(modKey);
+  if (homeLab) {
+    lines.push(
+      '',
+      '## Experimento Casero Seguro',
+      `**${homeLab.titleEs}** (${homeLab.durationMin} min)`,
+      '',
+      '**Materiales:**',
+      ...homeLab.materialsEs.map((item) => `- ${item}`),
+      '',
+      '**Pasos:**',
+      ...homeLab.stepsEs.map((step, idx) => `${idx + 1}. ${step}`),
+      '',
+      `**Observación:** ${homeLab.observationEs}`,
+      '',
+      `**Seguridad:** ${homeLab.safetyEs}`,
+    );
+  }
+
+  lines.push(
     '',
     '## Pregunta de reflexión',
     `**${guide.quiz.q}**`,
