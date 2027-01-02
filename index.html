@@ -10,7 +10,7 @@
       href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="./styles.css?v=3.0.1" />
     <script type="importmap">
       {
         "imports": {
@@ -25,49 +25,51 @@
       <main id="stage-wrap" class="stage-wrap">
         <canvas id="scene" aria-label="Laboratorio científico 3D interactivo"></canvas>
 
-        <header class="hud-top">
-          <div class="nav-stack">
-            <div class="title-cluster">
-              <h1>Open Science 3D</h1>
-              <div class="lab-tabs" role="tablist" aria-label="Disciplina">
-                <button class="tab-btn" role="tab" data-disc="bio" aria-selected="true" type="button">Biología</button>
-                <button class="tab-btn" role="tab" data-disc="chem" aria-selected="false" type="button">Química</button>
-                <button class="tab-btn" role="tab" data-disc="phys" aria-selected="false" type="button">Física</button>
+        <div class="hud-stack">
+          <header class="hud-top">
+            <div class="nav-stack">
+              <div class="title-cluster">
+                <h1>Open Science 3D</h1>
+                <div class="lab-tabs" role="tablist" aria-label="Disciplina">
+                  <button class="tab-btn" role="tab" data-disc="bio" aria-selected="true" type="button">Biología</button>
+                  <button class="tab-btn" role="tab" data-disc="chem" aria-selected="false" type="button">Química</button>
+                  <button class="tab-btn" role="tab" data-disc="phys" aria-selected="false" type="button">Física</button>
+                </div>
               </div>
+              <div id="sub-tabs" class="sub-tabs" role="tablist" aria-label="Experimento"></div>
             </div>
-            <div id="sub-tabs" class="sub-tabs" role="tablist" aria-label="Experimento"></div>
-          </div>
 
-          <div class="top-actions">
-            <span id="hud-telemetry" class="telemetry-pill">GFP · 24 nt · Intacto</span>
-            <button id="btn-export-csv" class="btn btn-quiet" type="button" aria-label="Exportar telemetría SI en CSV">
-              <span>CSV</span>
-            </button>
-            <button id="btn-export-json" class="btn btn-quiet" type="button" aria-label="Exportar telemetría SI en JSON">
-              <span>JSON</span>
-            </button>
-            <button id="btn-share-link" class="btn btn-quiet" type="button" aria-label="Copiar enlace reproducible del experimento">
-              <span>Link</span>
-            </button>
-            <button id="btn-reel" class="btn btn-quiet" type="button">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                <rect x="6" y="2" width="12" height="20" rx="2.5" />
-                <circle cx="12" cy="18" r="1" fill="currentColor" />
-              </svg>
-              <span>Reel 9:16</span>
-            </button>
-            <button id="btn-panel" class="btn btn-quiet" type="button" aria-expanded="true" aria-controls="info-panel">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                <rect x="3" y="3" width="18" height="18" rx="2" />
-                <line x1="15" y1="3" x2="15" y2="21" />
-              </svg>
-              <span>Panel</span>
-            </button>
-          </div>
-        </header>
+            <div class="top-actions">
+              <span id="hud-telemetry" class="telemetry-pill">GFP · 24 nt · Intacto</span>
+              <button id="btn-export-csv" class="btn btn-quiet" type="button" aria-label="Exportar telemetría SI en CSV">
+                <span>CSV</span>
+              </button>
+              <button id="btn-export-json" class="btn btn-quiet" type="button" aria-label="Exportar telemetría SI en JSON">
+                <span>JSON</span>
+              </button>
+              <button id="btn-share-link" class="btn btn-quiet" type="button" aria-label="Copiar enlace reproducible del experimento">
+                <span>Link</span>
+              </button>
+              <button id="btn-reel" class="btn btn-quiet" type="button">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <rect x="6" y="2" width="12" height="20" rx="2.5" />
+                  <circle cx="12" cy="18" r="1" fill="currentColor" />
+                </svg>
+                <span>Reel 9:16</span>
+              </button>
+              <button id="btn-panel" class="btn btn-quiet" type="button" aria-expanded="true" aria-controls="info-panel">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <rect x="3" y="3" width="18" height="18" rx="2" />
+                  <line x1="15" y1="3" x2="15" y2="21" />
+                </svg>
+                <span>Panel</span>
+              </button>
+            </div>
+          </header>
 
-        <div id="status-line" class="status-line" role="status" aria-live="polite">
-          1A Biología Molecular: doble hélice de ADN (GFP). Arrastra para orbitar.
+          <div id="status-line" class="status-line" role="status" aria-live="polite">
+            1A Biología Molecular: doble hélice de ADN (GFP). Arrastra para orbitar.
+          </div>
         </div>
 
         <!-- Live Plot Overlay (used by 1B Oscilloscope and 2B Activation Energy) -->
@@ -195,6 +197,6 @@
       </aside>
     </div>
 
-    <script type="module" src="./src/app.mjs"></script>
+    <script type="module" src="./src/app.mjs?v=3.0.1"></script>
   </body>
 </html>

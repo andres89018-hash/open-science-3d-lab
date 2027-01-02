@@ -34,16 +34,24 @@ html, body {
 #scene { width: 100%; height: 100%; display: block; }
 .hidden { display: none !important; }
 
-.hud-top {
+.hud-stack {
   position: absolute;
   top: 14px;
   left: 18px;
   right: 18px;
   display: flex;
+  flex-direction: column;
+  gap: 6px;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.hud-top {
+  display: flex;
   justify-content: space-between;
   align-items: flex-start;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px 12px;
   pointer-events: none;
 }
 .hud-top > * { pointer-events: auto; }
@@ -89,11 +97,9 @@ html, body {
 }
 
 .status-line {
-  position: absolute;
-  top: 94px;
-  left: 18px;
-  max-width: min(520px, calc(100% - 36px));
-  font-size: 0.8rem;
+  margin-top: 2px;
+  max-width: min(560px, calc(100vw - 48px));
+  font-size: 0.78rem;
   color: var(--text-secondary);
   pointer-events: none;
 }
@@ -107,6 +113,9 @@ html, body {
   background: rgba(7, 10, 15, 0.85);
   border: 1px solid var(--hairline);
   pointer-events: none;
+}
+.plot-wrap.micro-mode {
+  bottom: 146px;
 }
 .plot-head {
   display: flex;

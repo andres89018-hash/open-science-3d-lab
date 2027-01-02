@@ -545,17 +545,20 @@ function drawMicroscopyPlot() {
     plotCtx.stroke();
   }
 
-  // Calibrated µm scale bar
-  const barPx = Math.max(18, Math.min(w - 24, Math.round(optics.scaleBar.widthPx * sx)));
-  const bx = w - barPx - 10;
-  const by = h - 12;
-  plotCtx.fillStyle = 'rgba(7, 10, 15, 0.75)';
-  plotCtx.fillRect(bx - 5, by - 14, barPx + 10, 20);
-  plotCtx.fillStyle = '#f8fafc';
-  plotCtx.fillRect(bx, by, barPx, 3);
+  // Calibrated µm scale bar (prevent right-edge label clipping at high magnification)
   plotCtx.font = '600 10px "JetBrains Mono", monospace';
+  const barPx = Math.max(18, Math.min(w - 28, Math.round(optics.scaleBar.widthPx * sx)));
+  const labelW = Math.ceil(plotCtx.measureText(optics.scaleBar.label).width);
+  const boxW = Math.max(barPx, labelW) + 12;
+  const boxX = Math.max(4, w - boxW - 6);
+  const by = h - 10;
+  const barX = Math.round(boxX + (boxW - barPx) / 2);
+  plotCtx.fillStyle = 'rgba(7, 10, 15, 0.82)';
+  plotCtx.fillRect(boxX, by - 15, boxW, 20);
+  plotCtx.fillStyle = '#f8fafc';
+  plotCtx.fillRect(barX, by, barPx, 3);
   plotCtx.textAlign = 'center';
-  plotCtx.fillText(optics.scaleBar.label, bx + barPx / 2, by - 4);
+  plotCtx.fillText(optics.scaleBar.label, boxX + boxW / 2, by - 4);
 }
 
 function recomputeMicroscopy() {
