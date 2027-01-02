@@ -703,7 +703,7 @@ body.reel-mode .mission-cta { display: none; }
 
 @media (max-width: 860px) {
   .app-shell { flex-direction: column; }
-  .stage-wrap { min-height: 52vh; }
+  .stage-wrap { min-height: 56vh; }
   .info-panel {
     width: 100%;
     max-width: 100%;
@@ -714,7 +714,9 @@ body.reel-mode .mission-cta { display: none; }
 }
 
 @media (max-width: 640px) {
-  .hud-stack { top: 8px; left: 10px; right: 10px; gap: 5px; }
+  .hud-stack { top: 6px; left: 8px; right: 8px; gap: 3px; }
+  .hud-top { gap: 4px; }
+  .nav-stack { gap: 3px; width: 100%; }
   .title-cluster { flex-wrap: nowrap; overflow: hidden; }
   .title-cluster h1 { display: none; }
   .lab-tabs, .sub-tabs {
@@ -729,16 +731,14 @@ body.reel-mode .mission-cta { display: none; }
     width: 100%;
     justify-content: flex-start;
   }
-  #btn-reel { display: none; }
-  .hud-subrow { flex-direction: column; align-items: flex-start; gap: 4px; }
-  .mission-cta { max-width: 100%; }
+  #btn-reel, .hud-subrow { display: none; }
   .controls-dock {
-    bottom: 8px;
-    left: 10px;
-    right: 10px;
+    bottom: 6px;
+    left: 8px;
+    right: 8px;
     transform: none;
     max-width: none;
-    padding: 5px 7px;
+    padding: 4px 6px;
   }
   .ctrl-group {
     flex-wrap: nowrap;
