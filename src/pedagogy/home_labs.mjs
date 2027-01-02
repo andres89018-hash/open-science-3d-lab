@@ -1,5 +1,5 @@
 /**
- * @fileoverview Experimentos caseros seguros y sin reactivos toxicos para los 15 modulos
+ * @fileoverview Experimentos caseros seguros y sin reactivos toxicos para los 18 modulos
  * de open-science-3d-lab (Biologia, Quimica y Fisica, Bachillerato 13-18 anos).
  * ES module puro, 0 dependencias externas y sin rayas largas.
  */
@@ -336,6 +336,72 @@ export const HOME_LAB_EXPERIMENTS = Object.freeze({
     safetyEs:
       'NUNCA uses corriente de pared AC (110V/220V) ni cargadores abiertos. Trabaja exclusivamente con pilas AA de 1.5 V (o maximo 3 V en serie) y retira el aluminio si sientes calor.',
     bookSourceEs: 'OpenStax High School Physics (Circuitos electricos y ley de Ohm)',
+  }),
+
+  'bio-mendel': freezeLab({
+    moduleId: 'bio-mendel',
+    titleEs: 'Segregacion mendeliana 1:2:1 y 3:1 con dos monedas',
+    durationMin: 15,
+    materialsEs: [
+      'Dos monedas iguales marcadas con cinta (cara = alelo A, sello = alelo a)',
+      'Cuaderno y lapiz con tabla para registrar AA, Aa y aa',
+      'Un vaso plastico para agitar y lanzar ambas monedas a la vez',
+      'Calculadora o telefono para sacar porcentajes acumulados',
+    ],
+    stepsEs: [
+      'Coloca cinta pequena en cada moneda para identificar cara como alelo dominante A y sello como alelo recesivo a (dos padres heterocigotos Aa x Aa).',
+      'Agita ambas monedas dentro del vaso y lanzalas 40 veces seguidas, anotando cada resultado como AA, Aa (o aA) y aa.',
+      'Calcula los porcentajes tras los primeros 10 lanzamientos y comparalos con el total de 40 lanzamientos frente a la prediccion teorica 25% AA, 50% Aa y 25% aa.',
+    ],
+    observationEs:
+      'Con solo 10 lanzamientos los resultados suelen desviarse bastante por azar, pero al llegar a 40 lanzamientos las frecuencias se acercan a la proporcion genotipica 1:2:1 (25% AA, 50% Aa, 25% aa) y fenotipica 3:1. Esto demuestra la Ley de los Grandes Numeros y permite evaluar el ajuste estadistico con Chi-cuadrado.',
+    safetyEs:
+      'Lanza las monedas sobre una mesa despejada y manten las monedas pequenas fuera del alcance de ninos menores para evitar riesgo de atragantamiento.',
+    bookSourceEs: 'OpenStax Biology 2e, Cap. 12 (Probabilidad mendeliana y prueba de Chi-cuadrado)',
+  }),
+
+  'chem-atomic': freezeLab({
+    moduleId: 'chem-atomic',
+    titleEs: 'Espectroscopio casero con CD reciclado y rendija de carton',
+    durationMin: 15,
+    materialsEs: [
+      'Un CD o DVD viejo reciclado (cara brillante sin rayar)',
+      'Caja pequena de carton o tubo de papel higienico',
+      'Tijeras escolares y cinta adhesiva opaca',
+      'Fuentes de luz indirecta: bombillo LED blanco, tubo fluorescente y papel blanco iluminado por el Sol',
+    ],
+    stepsEs: [
+      'Corta una rendija muy fina (1 a 2 mm de ancho) en un extremo del carton y fija el CD en el interior inclinado unos 45 grados frente a una mirilla opuesta.',
+      'Apunta la rendija hacia un bombillo LED blanco y luego hacia un tubo fluorescente o luz solar reflejada sobre una hoja de papel blanco.',
+      'Observa la banda de colores reflejada en el CD y compara si aparece un arcoiris continuo o lineas luminosas discretas separadas por bandas oscuras.',
+    ],
+    observationEs:
+      'Las pistas microscopicas del CD actuan como red de difraccion que separa la luz por longitud de onda. La luz solar reflejada y muchos LED muestran un espectro continuo, mientras los tubos fluorescentes revelan lineas discretas brillantes producidas por saltos cuanticos de electrones en atomos de mercurio.',
+    safetyEs:
+      'NUNCA apuntes el espectroscopio ni mires directamente al Sol, pues puede causar dano ocular permanente. Observa unicamente luz solar reflejada sobre una hoja de papel blanco o lamparas domesticas.',
+    bookSourceEs: 'OpenStax Chemistry 2e, Cap. 6 (Espectros continuos, espectros de lineas y transiciones cuanticas)',
+  }),
+
+  'phys-energy': freezeLab({
+    moduleId: 'phys-energy',
+    titleEs: 'Pendulo casero: efecto de la masa vs la longitud del hilo',
+    durationMin: 12,
+    materialsEs: [
+      'Hilo resistente o pabilo de 1 metro y cinta adhesiva',
+      'Cuatro monedas iguales para variar la masa sin cambiar el hilo',
+      'Regla o cinta metrica para medir L = 80 cm y L/4 = 20 cm',
+      'Cronometro del celular y borde firme de una mesa o marco de puerta',
+    ],
+    stepsEs: [
+      'Fija el hilo con longitud L = 80 cm, pega 1 moneda en el extremo, separalo unos 15 grados y cronometra 10 oscilaciones completas (divide entre 10 para obtener el periodo T).',
+      'Sin cambiar los 80 cm de hilo, pega las 4 monedas juntas para cuadruplicar la masa y vuelve a cronometrar 10 oscilaciones completas.',
+      'Acorta el hilo a una cuarta parte (L/4 = 20 cm) con la misma masa, mide otras 10 oscilaciones y compara el nuevo periodo con el anterior.',
+    ],
+    observationEs:
+      'Con 1 moneda o con 4 monedas a 80 cm el periodo resulta practicamente identico (alrededor de 1.8 s), demostrando que en un pendulo simple el periodo no depende de la masa. Al reducir la longitud a 20 cm (L/4), el periodo cae a la mitad (~0.9 s) porque T = 2*pi*sqrt(L/g).',
+    safetyEs:
+      'Asegura firmemente las monedas con cinta adhesiva para que no se desprendan al oscilar y manten angulos pequenos menores a 20 grados lejos de objetos fragiles.',
+    bookSourceEs: 'OpenStax University Physics Vol. 1, Cap. 15 (Pendulo simple y conservacion de energia)',
   }),
 });
 

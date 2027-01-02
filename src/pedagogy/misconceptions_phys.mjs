@@ -1,6 +1,6 @@
 /**
  * @fileoverview Detectores de errores conceptuales frecuentes (trampas de examen de Bachillerato)
- * para los 5 modulos de Fisica en open-science-3d-lab.
+ * para los 6 modulos de Fisica en open-science-3d-lab.
  * ES module puro, 0 dependencias externas, sin rayas largas.
  */
 
@@ -150,6 +150,32 @@ export const PHYS_MISCONCEPTIONS = deepFreeze({
       triggerHintEs: 'Cambia entre serie y paralelo para notar como cambia la caida de voltaje por rama.',
     },
   ],
+  'phys-energy': [
+    {
+      id: 'energy-turning-point-zero-accel',
+      mythEs: 'En el punto de maxima elongacion de un resorte o pendulo, como la velocidad instantanea es v = 0, la aceleracion tambien es cero.',
+      truthEs:
+        'Falso: en el extremo de la oscilacion la velocidad se anula solo un instante, pero la fuerza restauradora |F| = k*|x| y la aceleracion alcanzan su valor MAXIMO.',
+      bookSourceEs: 'OpenStax University Physics Vol. 1, Cap. 15 (Oscilaciones y MAS)',
+      triggerHintEs: 'Observa el oscilador en x = +A o x = -A: alli v = 0 mientras la aceleracion apunta al equilibrio con magnitud maxima.',
+    },
+    {
+      id: 'energy-pendulum-vs-spring-mass',
+      mythEs: 'Colgar el doble de masa en un pendulo simple cambia su periodo T = 2*pi*sqrt(L/g).',
+      truthEs:
+        'Falso: en el pendulo simple la masa se cancela y el periodo solo depende de L y g. En cambio, en un resorte T = 2*pi*sqrt(m/k) la masa si aumenta el periodo y la gravedad no lo afecta.',
+      bookSourceEs: 'OpenStax University Physics Vol. 1, Cap. 15 (Pendulo simple y sistema masa-resorte)',
+      triggerHintEs: 'Selecciona el sistema pendulo y varia la masa para comprobar que T no cambia.',
+    },
+    {
+      id: 'energy-damping-destroys-energy',
+      mythEs: 'Cuando un oscilador se frena por roce o amortiguamiento, la energia desaparece violando la conservacion.',
+      truthEs:
+        'Falso: la energia mecanica macroscopica no se destruye, sino que se transforma integramente en energia termica microscopica del aire y el soporte.',
+      bookSourceEs: 'OpenStax University Physics Vol. 1, Cap. 8 y Cap. 15 (Conservacion de la energia)',
+      triggerHintEs: 'Activa amortiguamiento (dampingRatio > 0) y revisa como crece la energia termica disipada.',
+    },
+  ],
 });
 
 /**
@@ -208,6 +234,13 @@ export function detectPhysMisconception(moduleId, liveState = {}) {
         if (voltage !== null && voltage >= 12) return list[2];
         return list[1];
       }
+      return list[0];
+    }
+    case 'phys-energy': {
+      const dampingRatio = toFiniteNumber(s.dampingRatio ?? s.damping);
+      if (dampingRatio !== null && dampingRatio > 0) return list[2];
+      const system = String(s.system ?? s.mode ?? '').trim().toLowerCase();
+      if (system === 'pendulum' || system === 'pendulo') return list[1];
       return list[0];
     }
     default:

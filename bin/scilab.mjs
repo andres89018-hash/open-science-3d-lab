@@ -31,6 +31,20 @@ import {
   computeLimitingReactant,
 } from '../src/science/stoichiometry.mjs';
 import { computeCircuitState } from '../src/science/circuits_ohm.mjs';
+import {
+  TRAIT_PRESETS,
+  computeMendelCross,
+  computeDihybridCross,
+} from '../src/science/mendel_genetics.mjs';
+import {
+  ELEMENT_CATALOG,
+  computeAtomState,
+  computeBohrTransition,
+} from '../src/science/atomic_orbitals.mjs';
+import {
+  OSCILLATOR_WORLDS,
+  computeOscillatorState,
+} from '../src/science/harmonic_energy.mjs';
 
 function parseArgs(argv) {
   const positionals = [];
@@ -99,6 +113,7 @@ export async function runScilabCli(argv = process.argv.slice(2)) {
   if (!cmd || cmd === 'help' || flags.help) {
     console.log(
       [
+        'scilab (open-science-3d-lab v6.0.0) - 18 commands',
         'Usage: scilab <command> [options]',
         'Commands:',
         '  optics        [--mag 100] [--na 1.4] [--wavelength-nm 509] [--n 1.515] [--pixel-um 6.5] [--json]',
@@ -116,6 +131,9 @@ export async function runScilabCli(argv = process.argv.slice(2)) {
         '  osmosis       [--cell eritrocito|vegetal] [--solute NaCl|Glucosa|CaCl2] [--conc-m 0.15] [--json]',
         '  stoichiometry [--reaction AGUA|METANO|AMONIACO|NEUTRALIZACION|FOTOSINTESIS] [--moles "1.5,3.0"] [--actual-g 35] [--json]',
         '  circuit       [--v 12] [--r "6,12,12"] [--topology serie|paralelo|mixto] [--fuse-a 8] [--json]',
+        '  mendel        [--trait GUISANTE_COLOR|FLOR_INCOMPLETA|SANGRE_ABO|DALTONISMO_X] [--p1 Aa] [--p2 Aa] [--dihybrid] [--json]',
+        '  atom          [--symbol Na] [--charge 0] [--excited] [--bohr --n1 3 --n2 2 --z 1] [--json]',
+        '  oscillator    [--system spring|pendulum] [--mass 1.0] [--k 25] [--length 1.5] [--amp 0.6] [--damping 0.0] [--world TIERRA|LUNA|MARTE|JUPITER] [--t 0] [--json]',
       ].join('\n')
     );
     return { ok: true, command: 'help' };
@@ -395,6 +413,95 @@ export async function runScilabCli(argv = process.argv.slice(2)) {
         resistancesOhm,
         topology,
         fuseLimitA: numFlag(flags, 'fuse-a', 8),
+      });
+      break;
+    }
+
+    case 'mendel': {
+      if (flags.dihybrid) {
+        result = computeDihybridCross({
+          parent1: flags.p1 !== undefined ? String(flags.p1).trim() : 'AaBb',
+          parent2: flags.p2 !== undefined ? String(flags.p2).trim() : 'AaBb',
+        });
+      } else {
+        const traitId =
+          flags.trait !== undefined
+            ? String(flags.trait).trim().toUpperCase()
+            : 'GUISANTE_COLOR';
+        if (!TRAIT_PRESETS[traitId]) {
+          throw new Error(
+            `Unknown trait: ${flags.trait}. Valid: ${Object.keys(TRAIT_PRESETS).join(', ')}`
+          );
+        }
+        const defaultP1 =
+          traitId === 'SANGRE_ABO'
+            ? 'IAi'
+            : traitId === 'DALTONISMO_X'
+              ? 'XDXd'
+              : traitId === 'FLOR_INCOMPLETA'
+                ? 'Rr'
+                : 'Aa';
+        const defaultP2 =
+          traitId === 'SANGRE_ABO'
+            ? 'IBi'
+            : traitId === 'DALTONISMO_X'
+              ? 'XDY'
+              : traitId === 'FLOR_INCOMPLETA'
+                ? 'Rr'
+                : 'Aa';
+        result = computeMendelCross({
+          traitId,
+          parent1: flags.p1 !== undefined ? String(flags.p1).trim() : defaultP1,
+          parent2: flags.p2 !== undefined ? String(flags.p2).trim() : defaultP2,
+        });
+      }
+      break;
+    }
+
+    case 'atom': {
+      const symbol = flags.symbol !== undefined ? String(flags.symbol).trim() : 'Na';
+      const charge = numFlag(flags, 'charge', 0);
+      const excited = Boolean(flags.excited);
+      const atomState = computeAtomState({ symbol, charge, excited });
+      const wantsBohr =
+        Boolean(flags.bohr) || flags.n1 !== undefined || flags.n2 !== undefined;
+      if (wantsBohr) {
+        const atomicNumber =
+          flags.z !== undefined
+            ? numFlag(flags, 'z', 1)
+            : flags.symbol !== undefined
+              ? ELEMENT_CATALOG[symbol].atomicNumber
+              : 1;
+        const bohrTransition = computeBohrTransition({
+          nInitial: numFlag(flags, 'n1', 3),
+          nFinal: numFlag(flags, 'n2', 2),
+          atomicNumber,
+        });
+        result = { ...atomState, bohrTransition };
+      } else {
+        result = atomState;
+      }
+      break;
+    }
+
+    case 'oscillator': {
+      const worldId =
+        flags.world !== undefined ? String(flags.world).trim().toUpperCase() : 'TIERRA';
+      if (!OSCILLATOR_WORLDS[worldId]) {
+        throw new Error(
+          `Unknown oscillator world: ${flags.world}. Valid: ${Object.keys(OSCILLATOR_WORLDS).join(', ')}`
+        );
+      }
+      result = computeOscillatorState({
+        system:
+          flags.system !== undefined ? String(flags.system).trim().toLowerCase() : 'spring',
+        massKg: numFlag(flags, 'mass', 1.0),
+        springKNm: numFlag(flags, 'k', 25),
+        lengthM: numFlag(flags, 'length', 1.5),
+        amplitudeM: numFlag(flags, 'amp', 0.6),
+        dampingRatio: numFlag(flags, 'damping', 0.0),
+        worldId,
+        timeS: numFlag(flags, 't', 0),
       });
       break;
     }

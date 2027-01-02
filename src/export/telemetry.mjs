@@ -6,16 +6,19 @@ export const MODULE_DISCIPLINE_MAP = Object.freeze({
   'bio-microscopy': 'bio',
   'bio-cell': 'bio',
   'bio-osmosis': 'bio',
+  'bio-mendel': 'bio',
   'chem-vsepr': 'chem',
   'chem-kinetics': 'chem',
   'chem-ph': 'chem',
   'chem-gas': 'chem',
   'chem-stoich': 'chem',
+  'chem-atomic': 'chem',
   'phys-waves': 'phys',
   'phys-kepler': 'phys',
   'phys-projectile': 'phys',
   'phys-optics': 'phys',
   'phys-circuits': 'phys',
+  'phys-energy': 'phys',
 });
 
 function escapeCsvCell(value) {

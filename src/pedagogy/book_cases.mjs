@@ -1,6 +1,6 @@
 /**
  * Motor de Casos Reales 1-Clic para Open Science 3D Lab.
- * Contiene 30 escenarios contrastantes (2 por cada uno de los 15 modulos)
+ * Contiene 36 escenarios contrastantes (2 por cada uno de los 18 modulos)
  * basados en bibliografia universitaria y de divulgacion cientifica.
  */
 
@@ -361,6 +361,75 @@ export const BOOK_CASES = Object.freeze({
         'Conectar aparatos de baja resistencia al mismo circuito paralelo eleva la corriente total a 9 A y supera el umbral térmico de un fusible de 8 A. Observa la sobrecarga de corriente que dispara la protección para evitar incendios.',
       bookSourceEs: 'OpenStax University Physics Vol. 2, Cap. 10 (Fusibles y seguridad eléctrica)',
       params: { topo: 'paralelo', v: 24, r1: 4, r2: 8, sw: true },
+    }),
+  ]),
+
+  'bio-mendel': Object.freeze([
+    freezeCase({
+      id: 'mendel-abo-parents-o-child',
+      moduleId: 'bio-mendel',
+      shortLabelEs: 'Padres A y B -> hijo O',
+      titleEs: 'Padres heterocigotos A y B con hijo Grupo O',
+      narrativeEs:
+        'Dos padres con tipo sanguíneo A (IAi) y B (IBi) portan cada uno un alelo recesivo i, lo que genera 25% de probabilidad de tener un bebé Grupo O (ii), donante universal de eritrocitos. Observa en el cuadro de Punnett cómo los cuatro fenotipos ABO emergen en proporción 1:1:1:1.',
+      bookSourceEs: 'OpenStax Biology 2e, Cap. 12 (Codominancia y alelos múltiples ABO)',
+      params: { trait: 'SANGRE_ABO', p1: 'IAi', p2: 'IBi' },
+    }),
+    freezeCase({
+      id: 'mendel-xlinked-colorblindness',
+      moduleId: 'bio-mendel',
+      shortLabelEs: 'Daltonismo ligado al X',
+      titleEs: 'Herencia ligada al cromosoma X en madre portadora',
+      narrativeEs:
+        'Cuando una madre portadora sana (XDXd) y un padre con visión normal (XDY) tienen hijos, 50% de los varones heredan el alelo recesivo y presentan daltonismo (XdY), mientras 0% de las hijas resultan daltónicas. Observa cómo la hemicigosis masculina en el cromosoma X explica la asimetría entre sexos.',
+      bookSourceEs: 'OpenStax Biology 2e, Cap. 12 (Herencia ligada al sexo y cromosoma X)',
+      params: { trait: 'DALTONISMO_X', p1: 'XDXd', p2: 'XDY' },
+    }),
+  ]),
+
+  'chem-atomic': Object.freeze([
+    freezeCase({
+      id: 'atomic-copper-emerald-flame',
+      moduleId: 'chem-atomic',
+      shortLabelEs: 'Llama esmeralda del Cobre',
+      titleEs: 'Emisión verde esmeralda del cobre excitado a 515 nm',
+      narrativeEs:
+        'Al calentar sales de cobre en un ensayo a la llama o en fuegos artificiales, sus electrones saltan a niveles superiores y al decaer emiten fotones cerca de 515 nm en verde esmeralda. Observa la transición cuántica discreta y el espectro característico del cobre.',
+      bookSourceEs: 'OpenStax Chemistry 2e, Cap. 6 (Modelo de Bohr y espectros de emisión atómica)',
+      params: { elem: 'Cu', excited: true, charge: 0 },
+    }),
+    freezeCase({
+      id: 'atomic-sodium-cation-octet',
+      moduleId: 'chem-atomic',
+      shortLabelEs: 'Catión Sodio Na+ octeto',
+      titleEs: 'Formación del catión Na+ con configuración estable de neón',
+      narrativeEs:
+        'El átomo de sodio cede su único electrón de valencia 3s1 para convertirse en el catión Na+ con capas completas [2, 8] idénticas al gas noble neón. Observa la contracción del radio iónico que sustenta la estabilidad de la sal de mesa y el impulso nervioso.',
+      bookSourceEs: 'OpenStax Chemistry 2e, Cap. 6 y 7 (Configuración electrónica y regla del octeto)',
+      params: { elem: 'Na', excited: false, charge: 1 },
+    }),
+  ]),
+
+  'phys-energy': Object.freeze([
+    freezeCase({
+      id: 'energy-ideal-spring-no-friction',
+      moduleId: 'phys-energy',
+      shortLabelEs: 'Resorte ideal sin roce',
+      titleEs: 'Conservación perpetua de energía mecánica en resorte ideal',
+      narrativeEs:
+        'Sin amortiguamiento ni fricción, un oscilador masa-resorte intercambia de forma continua energía cinética (Ek) y energía potencial elástica (Ep) manteniendo constante su suma total. Observa las barras de energía alternando en contrafase mientras la energía mecánica total permanece inmóvil.',
+      bookSourceEs: 'OpenStax University Physics Vol. 1, Cap. 8 y 15 (Conservación de energía y MAS)',
+      params: { sys: 'spring', mass: 1.5, k: 30, len: 1.5, damp: 0, world: 'TIERRA' },
+    }),
+    freezeCase({
+      id: 'energy-lunar-slow-pendulum',
+      moduleId: 'phys-energy',
+      shortLabelEs: 'Péndulo lento en la Luna',
+      titleEs: 'Oscilación prolongada de un péndulo bajo gravedad lunar',
+      narrativeEs:
+        'En la Luna la gravedad desciende a 1.62 m/s2, lo que multiplica el período del péndulo aproximadamente por 2.46 respecto a la Tierra mientras el amortiguamiento suave disipa energía poco a poco. Observa el vaivén pausado y la caída gradual de la energía mecánica total.',
+      bookSourceEs: 'OpenStax University Physics Vol. 1, Cap. 15 (Péndulo simple y amortiguamiento)',
+      params: { sys: 'pendulum', mass: 2.0, k: 25, len: 1.8, damp: 0.04, world: 'LUNA' },
     }),
   ]),
 });

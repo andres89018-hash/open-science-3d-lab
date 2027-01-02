@@ -1,7 +1,7 @@
 {
   "name": "open-science-3d-lab",
-  "version": "5.1.0",
-  "description": "Laboratorio científico 3D interactivo (Bachillerato + rigor SI) con 15 módulos 3D, 30 casos reales 1-clic, tutor de 12 libros clásicos, 15 puentes interdisciplinarios, 15 experimentos caseros seguros y CLI bioanalítica de 15 comandos (0 dependencias npm).",
+  "version": "6.0.0",
+  "description": "Laboratorio científico 3D interactivo (Bachillerato + rigor SI) con 18 módulos 3D de Biología, Química y Física, Entrenador de Examen de 54 retos en 3 niveles, tutor vivo de 16 libros clásicos, microscopía digital Otsu y CLI bioanalítica/física de 18 comandos (0 dependencias npm).",
   "license": "Apache-2.0",
   "author": "Andrés Valero",
   "type": "module",

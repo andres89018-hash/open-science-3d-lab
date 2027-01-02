@@ -20,7 +20,7 @@ function isFiniteNumber(value) {
 
 /**
  * Catalogo congelado de errores conceptuales frecuentes en examenes de Bachillerato
- * para los 5 modulos de Quimica de open-science-3d-lab.
+ * para los 6 modulos de Quimica de open-science-3d-lab.
  */
 export const CHEM_MISCONCEPTIONS = deepFreeze({
   'chem-vsepr': [
@@ -138,6 +138,29 @@ export const CHEM_MISCONCEPTIONS = deepFreeze({
       triggerHintEs: 'Activa cuando se introducen datos en gramos antes de convertirlos a moles.',
     },
   ],
+  'chem-atomic': [
+    {
+      id: 'atomic-radius-period-trend',
+      mythEs: 'Al avanzar hacia la derecha en un mismo período, el átomo se hace más grande porque tiene más electrones.',
+      truthEs: 'Falso: al avanzar hacia la derecha en un período los electrones ingresan a la misma capa principal mientras aumenta la carga nuclear efectiva (Z_eff), atrayendo con más fuerza la nube electrónica y encogiendo el radio atómico.',
+      bookSourceEs: 'OpenStax Chemistry: Atoms First 2e, Cap. 3.5 (Tendencias periódicas del radio atómico)',
+      triggerHintEs: 'Activa al comparar elementos del mismo período en la tabla periódica.',
+    },
+    {
+      id: 'atomic-ions-vs-isotopes',
+      mythEs: 'Un catión como Na⁺ se forma ganando un protón adicional en el núcleo.',
+      truthEs: 'Falso: cambiar protones cambiaría la identidad del elemento (de Sodio a Magnesio). Los iones solo pierden o ganan electrones de valencia, mientras que los isótopos de un mismo elemento varían únicamente en neutrones.',
+      bookSourceEs: 'OpenStax Chemistry: Atoms First 2e, Cap. 2.3 (Estructura atómica, iones e isótopos)',
+      triggerHintEs: 'Activa cuando el átomo tiene carga neta distinta de cero (charge !== 0).',
+    },
+    {
+      id: 'atomic-bohr-emission-jump',
+      mythEs: 'El átomo emite luz de color en la llama justo cuando el electrón sube a un nivel energético superior.',
+      truthEs: 'Falso: para subir de nivel el electrón absorbe energía. El fotón característico (E = h*f) se emite únicamente cuando el electrón cae desde un nivel excitado hacia un nivel inferior.',
+      bookSourceEs: 'OpenStax Chemistry: Atoms First 2e, Cap. 3.2 (El modelo de Bohr y espectros de emisión)',
+      triggerHintEs: 'Activa al excitar el átomo (excited = true) para observar la emisión de fotones.',
+    },
+  ],
 });
 
 function findTrap(moduleId, trapId) {
@@ -148,7 +171,7 @@ function findTrap(moduleId, trapId) {
 
 /**
  * Selecciona dinamicamente la trampa de examen mas relevante segun el modulo y el estado en vivo.
- * @param {string} moduleId - ID del modulo de quimica ('chem-vsepr', 'chem-kinetics', 'chem-ph', 'chem-gas', 'chem-stoich').
+ * @param {string} moduleId - ID del modulo de quimica ('chem-vsepr', 'chem-kinetics', 'chem-ph', 'chem-gas', 'chem-stoich', 'chem-atomic').
  * @param {object} [liveState={}] - Telemetria o parametros actuales de la escena.
  * @returns {object|null} Objeto congelado de trampa conceptual o null si el modulo no es de quimica.
  */
@@ -253,6 +276,16 @@ export function detectChemMisconception(moduleId, liveState = {}) {
         return findTrap(moduleId, 'stoich-grams-direct-ratio');
       }
       return findTrap(moduleId, 'stoich-limiting-ratio');
+    }
+
+    case 'chem-atomic': {
+      if (state.excited === true || state.isExcited === true) {
+        return findTrap(moduleId, 'atomic-bohr-emission-jump');
+      }
+      if (isFiniteNumber(state.charge) && state.charge !== 0) {
+        return findTrap(moduleId, 'atomic-ions-vs-isotopes');
+      }
+      return findTrap(moduleId, 'atomic-radius-period-trend');
     }
 
     default:

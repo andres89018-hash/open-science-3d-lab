@@ -28,16 +28,19 @@ const MODULE_DISCIPLINE_MAP = Object.freeze({
   'bio-microscopy': 'bio',
   'bio-cell': 'bio',
   'bio-osmosis': 'bio',
+  'bio-mendel': 'bio',
   'chem-vsepr': 'chem',
   'chem-kinetics': 'chem',
   'chem-ph': 'chem',
   'chem-gas': 'chem',
   'chem-stoich': 'chem',
+  'chem-atomic': 'chem',
   'phys-waves': 'phys',
   'phys-kepler': 'phys',
   'phys-projectile': 'phys',
   'phys-optics': 'phys',
   'phys-circuits': 'phys',
+  'phys-energy': 'phys',
 });
 
 const ALL_MODULE_IDS = Object.freeze(Object.keys(MODULE_DISCIPLINE_MAP));
@@ -63,7 +66,7 @@ function assertNoEmDashDeep(value, context = 'value') {
 }
 
 describe('book_cases.mjs (Casos Reales 1-Clic)', () => {
-  it('1. BOOK_CASES cubre exactamente los 15 modulos con 2 casos cada uno (30 casos totales)', () => {
+  it('1. BOOK_CASES cubre exactamente los 18 modulos con 2 casos cada uno (36 casos totales)', () => {
     const keys = Object.keys(BOOK_CASES).sort();
     assert.deepEqual(keys, [...ALL_MODULE_IDS].sort());
 
@@ -73,13 +76,13 @@ describe('book_cases.mjs (Casos Reales 1-Clic)', () => {
       assert.equal(BOOK_CASES[id].length, 2, `${id} debe tener exactamente 2 casos`);
       total += BOOK_CASES[id].length;
     }
-    assert.equal(total, 30);
+    assert.equal(total, 36);
   });
 
-  it('2. todos los 30 casos tienen IDs unicos y moduleId consistente con su clave', () => {
+  it('2. todos los 36 casos tienen IDs unicos y moduleId consistente con su clave', () => {
     const allCases = Object.values(BOOK_CASES).flat();
     const ids = new Set(allCases.map((c) => c.id));
-    assert.equal(ids.size, 30);
+    assert.equal(ids.size, 36);
 
     for (const modId of ALL_MODULE_IDS) {
       for (const item of BOOK_CASES[modId]) {
@@ -152,7 +155,7 @@ describe('book_cases.mjs (Casos Reales 1-Clic)', () => {
 });
 
 describe('home_labs.mjs (Experimentos Caseros Seguros)', () => {
-  it('8. HOME_LAB_EXPERIMENTS cubre exactamente los 15 modulos con moduleId consistente', () => {
+  it('8. HOME_LAB_EXPERIMENTS cubre exactamente los 18 modulos con moduleId consistente', () => {
     const keys = Object.keys(HOME_LAB_EXPERIMENTS).sort();
     assert.deepEqual(keys, [...ALL_MODULE_IDS].sort());
 
@@ -161,7 +164,7 @@ describe('home_labs.mjs (Experimentos Caseros Seguros)', () => {
     }
   });
 
-  it('9. durationMin esta entre 5 y 20 minutos para todos los 15 experimentos', () => {
+  it('9. durationMin esta entre 5 y 20 minutos para todos los 18 experimentos', () => {
     for (const modId of ALL_MODULE_IDS) {
       const lab = HOME_LAB_EXPERIMENTS[modId];
       assert.equal(typeof lab.durationMin, 'number');
@@ -172,7 +175,7 @@ describe('home_labs.mjs (Experimentos Caseros Seguros)', () => {
     }
   });
 
-  it('10. materialsEs tiene entre 3 y 4 items no vacios en los 15 experimentos', () => {
+  it('10. materialsEs tiene entre 3 y 4 items no vacios en los 18 experimentos', () => {
     for (const modId of ALL_MODULE_IDS) {
       const { materialsEs } = HOME_LAB_EXPERIMENTS[modId];
       assert.equal(Array.isArray(materialsEs), true);
@@ -186,7 +189,7 @@ describe('home_labs.mjs (Experimentos Caseros Seguros)', () => {
     }
   });
 
-  it('11. stepsEs tiene exactamente 3 pasos no vacios en los 15 experimentos', () => {
+  it('11. stepsEs tiene exactamente 3 pasos no vacios en los 18 experimentos', () => {
     for (const modId of ALL_MODULE_IDS) {
       const { stepsEs } = HOME_LAB_EXPERIMENTS[modId];
       assert.equal(Array.isArray(stepsEs), true);
@@ -235,7 +238,7 @@ describe('home_labs.mjs (Experimentos Caseros Seguros)', () => {
 });
 
 describe('concept_bridges.mjs (Puentes Interdisciplinarios + Glosario)', () => {
-  it('16. CONCEPT_BRIDGES cubre exactamente los 15 modulos y esta congelado', () => {
+  it('16. CONCEPT_BRIDGES cubre exactamente los 18 modulos y esta congelado', () => {
     assert.deepEqual(Object.keys(CONCEPT_BRIDGES).sort(), [...ALL_MODULE_IDS].sort());
     assert.equal(Object.isFrozen(CONCEPT_BRIDGES), true);
     for (const modId of ALL_MODULE_IDS) {
@@ -244,7 +247,7 @@ describe('concept_bridges.mjs (Puentes Interdisciplinarios + Glosario)', () => {
     }
   });
 
-  it('17. cada uno de los 15 puentes conecta con un modulo valido de otra disciplina', () => {
+  it('17. cada uno de los 18 puentes conecta con un modulo valido de otra disciplina', () => {
     for (const modId of ALL_MODULE_IDS) {
       const bridge = CONCEPT_BRIDGES[modId];
       assert.ok(
@@ -268,9 +271,9 @@ describe('concept_bridges.mjs (Puentes Interdisciplinarios + Glosario)', () => {
     assert.equal(getConceptBridge(undefined), null);
   });
 
-  it('19. SCIENCE_GLOSSARY contiene exactamente 30 terminos (2 por cada uno de los 15 modulos) congelados', () => {
+  it('19. SCIENCE_GLOSSARY contiene exactamente 36 terminos (2 por cada uno de los 18 modulos) congelados', () => {
     assert.equal(Array.isArray(SCIENCE_GLOSSARY), true);
-    assert.equal(SCIENCE_GLOSSARY.length, 30);
+    assert.equal(SCIENCE_GLOSSARY.length, 36);
     assert.equal(Object.isFrozen(SCIENCE_GLOSSARY), true);
 
     const uniqueIds = new Set();
@@ -288,8 +291,8 @@ describe('concept_bridges.mjs (Puentes Interdisciplinarios + Glosario)', () => {
       }
     }
 
-    assert.equal(uniqueIds.size, 30);
-    assert.deepEqual(countsByDiscipline, { bio: 10, chem: 10, phys: 10 });
+    assert.equal(uniqueIds.size, 36);
+    assert.deepEqual(countsByDiscipline, { bio: 12, chem: 12, phys: 12 });
     for (const modId of ALL_MODULE_IDS) {
       assert.equal(countsByModule[modId], 2, `${modId} debe tener exactamente 2 terminos en glosario`);
     }
@@ -318,8 +321,8 @@ describe('concept_bridges.mjs (Puentes Interdisciplinarios + Glosario)', () => {
     const defHits = searchGlossaryTerms('polimerasa');
     assert.ok(defHits.some((t) => t.termId === 'bio-transcription'));
 
-    assert.equal(searchGlossaryTerms('').length, 30);
-    assert.equal(searchGlossaryTerms('   ').length, 30);
+    assert.equal(searchGlossaryTerms('').length, 36);
+    assert.equal(searchGlossaryTerms('   ').length, 36);
     assert.deepEqual(searchGlossaryTerms('termino-inexistente-xyz'), []);
   });
 
@@ -329,8 +332,8 @@ describe('concept_bridges.mjs (Puentes Interdisciplinarios + Glosario)', () => {
   });
 });
 
-describe('textbook_tutor.mjs y generateStudentLabReportMarkdown (v5.1.0)', () => {
-  it('23. getTextbookTutorInsight devuelve todas las capas pedagogicas para los 15 modulos', () => {
+describe('textbook_tutor.mjs y generateStudentLabReportMarkdown (v6.0.0)', () => {
+  it('23. getTextbookTutorInsight devuelve todas las capas pedagogicas para los 18 modulos', () => {
     for (const modId of ALL_MODULE_IDS) {
       const insight = getTextbookTutorInsight(modId, {});
       assert.equal(insight.moduleId, modId);
@@ -357,26 +360,26 @@ describe('textbook_tutor.mjs y generateStudentLabReportMarkdown (v5.1.0)', () =>
     assert.deepEqual(unknown.glossary, []);
   });
 
-  it('25. generateStudentLabReportMarkdown soporta racha 15/15 y acota valores fuera de rango', () => {
+  it('25. generateStudentLabReportMarkdown soporta racha 18/18 y acota valores fuera de rango', () => {
     const full = generateStudentLabReportMarkdown({
       studentName: 'Lucia Gomez',
       moduleId: 'phys-circuits',
-      completedCount: 15,
+      completedCount: 18,
       missionCompleted: true,
     });
-    assert.match(full, /- \*\*Racha de misiones:\*\* 15\/15/);
+    assert.match(full, /- \*\*Racha de misiones:\*\* 18\/18/);
 
     const clampedHigh = generateStudentLabReportMarkdown({
       moduleId: 'bio-osmosis',
       completedCount: 99,
     });
-    assert.match(clampedHigh, /- \*\*Racha de misiones:\*\* 15\/15/);
+    assert.match(clampedHigh, /- \*\*Racha de misiones:\*\* 18\/18/);
 
     const clampedLow = generateStudentLabReportMarkdown({
       moduleId: 'chem-stoich',
       completedCount: -4,
     });
-    assert.match(clampedLow, /- \*\*Racha de misiones:\*\* 0\/15/);
+    assert.match(clampedLow, /- \*\*Racha de misiones:\*\* 0\/18/);
   });
 
   it('26. generateStudentLabReportMarkdown incluye Puente Interdisciplinario y Experimento Casero antes de Pregunta de reflexion', () => {
@@ -387,7 +390,7 @@ describe('textbook_tutor.mjs y generateStudentLabReportMarkdown (v5.1.0)', () =>
         metrics: [{ label: 'Prueba', value: '1.0', unit: 'SI' }],
         readout: 'Lectura nominal',
         missionCompleted: true,
-        completedCount: 15,
+        completedCount: 18,
         shareUrl: `https://example.org/?mod=${modId}`,
       });
 

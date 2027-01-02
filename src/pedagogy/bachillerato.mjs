@@ -1,5 +1,5 @@
 /**
- * @fileoverview Pedagogia interactiva de Bachillerato para open-science-3d-lab v5.1.0.
+ * @fileoverview Pedagogia interactiva de Bachillerato para open-science-3d-lab v6.0.0.
  * ES module puro, 0 dependencias externas y predicados deterministicos sobre telemetria SI.
  */
 
@@ -12,16 +12,19 @@ const MODULE_META = Object.freeze({
   'bio-microscopy': Object.freeze({ titleEs: '1C · Microscopía y Bioimagen', areaEs: 'Biología' }),
   'bio-cell': Object.freeze({ titleEs: '1D · Mitosis y Célula', areaEs: 'Biología' }),
   'bio-osmosis': Object.freeze({ titleEs: '1E · Ósmosis y Tonicidad', areaEs: 'Biología' }),
+  'bio-mendel': Object.freeze({ code: '1F', titleEs: '1F · Genética de Mendel y Grupos ABO', areaEs: 'Biología' }),
   'chem-vsepr': Object.freeze({ titleEs: '2A · VSEPR y Polaridad', areaEs: 'Química' }),
   'chem-kinetics': Object.freeze({ titleEs: '2B · Cinética y Catálisis', areaEs: 'Química' }),
   'chem-ph': Object.freeze({ titleEs: '2C · Escala de pH y Titulación', areaEs: 'Química' }),
   'chem-gas': Object.freeze({ titleEs: '2D · Ley de los Gases Ideales', areaEs: 'Química' }),
   'chem-stoich': Object.freeze({ titleEs: '2E · Balanceo y Reactivo Limitante', areaEs: 'Química' }),
+  'chem-atomic': Object.freeze({ code: '2F', titleEs: '2F · Átomo Cuántico y Prueba a la Llama', areaEs: 'Química' }),
   'phys-waves': Object.freeze({ titleEs: '3A · Ondas 3D e Interferencia', areaEs: 'Física' }),
   'phys-kepler': Object.freeze({ titleEs: '3B · Órbitas de Kepler', areaEs: 'Física' }),
   'phys-projectile': Object.freeze({ titleEs: '3C · Movimiento Parabólico', areaEs: 'Física' }),
   'phys-optics': Object.freeze({ titleEs: '3D · Óptica y Ley de Snell', areaEs: 'Física' }),
   'phys-circuits': Object.freeze({ titleEs: '3E · Circuitos de Ohm (Serie y Paralelo)', areaEs: 'Física' }),
+  'phys-energy': Object.freeze({ code: '3F', titleEs: '3F · Osciladores de Hooke y Energía Mecánica', areaEs: 'Física' }),
 });
 
 function deepFreeze(value) {
@@ -393,6 +396,74 @@ export const BACHILLERATO_GUIDES = deepFreeze({
       explain: 'Cada rama en paralelo suma un nuevo cauce en 1/Req = 1/R1 + 1/R2 + ..., por lo que Req siempre resulta menor que la resistencia individual más baja.',
     },
   },
+  'bio-mendel': {
+    gradeLevelEs: 'Biología · 3.º a 5.º año',
+    everydayAnalogyEs:
+      'Heredar genes es como recibir una carta de tu mamá y otra de tu papá: un rasgo recesivo (como ojos claros o sangre tipo O) puede viajar escondido en ambos padres y reaparecer en los hijos. Por eso en bancos de sangre conocer el grupo ABO salva vidas al donar.',
+    plainFormulaEs:
+      'En un cruce heterocigoto Aa x Aa el cuadro de Punnett da 1 AA : 2 Aa : 1 aa, con probabilidad recesiva P(aa) = 1/4 = 25% y proporción fenotípica 3:1. En grupos ABO, los alelos IA e IB son codominantes y el alelo i es recesivo (Grupo O = ii).',
+    mission: {
+      id: '1F',
+      titleEs: 'Logra un cruce con descendencia recesiva o Grupo O',
+      goalEs: 'Configura un cruce mendeliano con descendencia recesiva (aa) o explora herencia de Grupos ABO o Daltonismo ligado al X.',
+      hintEs: 'Cruza dos portadores heterocigotos (por ejemplo Aa x Aa o IAi x IBi) o selecciona SANGRE_ABO / DALTONISMO_X.',
+      badgeEs: 'Genetista Mendeliano',
+    },
+    quiz: {
+      q: 'Si dos padres heterocigotos para un rasgo mendeliano (Aa x Aa) tienen descendencia, ¿cuál es la probabilidad de obtener el fenotipo recesivo (aa)?',
+      options: ['1/4 (25%)', '1/2 (50%)', '3/4 (75%)'],
+      correct: 0,
+      explain: 'El cuadro de Punnett de Aa x Aa produce 4 combinaciones equiprobables (AA, Aa, Aa, aa), de modo que P(aa) = 1/4 = 25% y la proporción fenotípica es 3:1.',
+    },
+  },
+  'chem-atomic': {
+    gradeLevelEs: 'Química · 3.º a 5.º año',
+    everydayAnalogyEs:
+      'Los fuegos artificiales verdes con cobre y las lámparas amarillas de sodio en las avenidas brillan por el mismo truco: al calentar un átomo, sus electrones saltan a capas altas y, al bajar de vuelta, sueltan un destello de color único como una huella digital luminosa.',
+    plainFormulaEs:
+      'Cada fotón emitido lleva energía cuantizada E = h·f = h·c / λ, exactamente igual al salto entre niveles de energía. Los electrones se acomodan en capas (K, L, M) siguiendo su configuración electrónica según Z.',
+    mission: {
+      id: '2F',
+      titleEs: 'Excita un átomo y emite su fotón espectral',
+      goalEs: 'Excita un elemento químico para que su electrón salte de capa y emita un fotón con longitud de onda característica.',
+      hintEs: 'Activa el botón de excitación / prueba a la llama y observa la longitud de onda λ (nm) del fotón emitido.',
+      badgeEs: 'Espectroscopista Cuántico',
+    },
+    quiz: {
+      q: '¿Por qué la prueba a la llama del sodio siempre produce luz amarilla (~589 nm) y la del cobre luz verde?',
+      options: [
+        'Porque cada elemento tiene saltos discretos únicos entre sus niveles de energía y emite fotones con E = h·c / λ',
+        'Porque la temperatura del mechero cambia la masa de los protones en el núcleo',
+        'Porque todos los átomos emiten el mismo color y solo cambia el brillo',
+      ],
+      correct: 0,
+      explain: 'Los niveles electrónicos están cuantizados de forma única en cada elemento; al volver al estado base emiten fotones de longitud de onda λ específica.',
+    },
+  },
+  'phys-energy': {
+    gradeLevelEs: 'Física · 4.º a 5.º año',
+    everydayAnalogyEs:
+      'Un amortiguador de carro usa un resorte para absorber baches y disipar vibraciones, mientras un columpio de parque transforma continuamente tu altura (energía potencial) en velocidad en el punto más bajo (energía cinética) una y otra vez.',
+    plainFormulaEs:
+      'Ley de Hooke: F = -k·x. Periodos armónicos: T_resorte = 2π√(m/k) y T_péndulo = 2π√(L/g). Sin rozamiento, la energía mecánica total se conserva constante: Emec = Ec + Ep.',
+    mission: {
+      id: '3F',
+      titleEs: 'Compara el péndulo fuera de la Tierra o conserva energía',
+      goalEs: 'Lleva el péndulo a otro mundo (Luna, Marte o Júpiter) o almacena al menos 4.0 J de energía mecánica inicial.',
+      hintEs: 'Cambia al modo péndulo y selecciona un planeta distinto a TIERRA, o aumenta la amplitud/constante k hasta superar 4.0 J.',
+      badgeEs: 'Maestro de la Energía',
+    },
+    quiz: {
+      q: 'Si llevas el mismo péndulo simple de la Tierra a la Luna (donde la gravedad g es 6 veces menor), ¿qué ocurre con su periodo T_péndulo = 2π√(L/g)?',
+      options: [
+        'Disminuye porque pesa menos y oscila más rápido',
+        'Aumenta y oscila más lento porque g está en el denominador',
+        'Permanece idéntico porque la longitud L no cambió',
+      ],
+      correct: 1,
+      explain: 'Como T_péndulo = 2π√(L/g), al bajar la gravedad g en la Luna el periodo crece y el péndulo oscila más despacio.',
+    },
+  },
 });
 
 /**
@@ -474,6 +545,25 @@ export function evaluateMission(moduleId, snapshot = {}) {
           !s.fuseBlown &&
           typeof s.totalPowerW === 'number' &&
           s.totalPowerW >= 20,
+      );
+    case 'bio-mendel':
+      return Boolean(
+        s.interacted &&
+          (s.hasRecessiveOffspring ||
+            s.traitId === 'SANGRE_ABO' ||
+            s.traitId === 'DALTONISMO_X'),
+      );
+    case 'chem-atomic':
+      return Boolean(
+        s.excited === true &&
+          typeof s.photonWavelengthNm === 'number' &&
+          s.photonWavelengthNm > 0,
+      );
+    case 'phys-energy':
+      return Boolean(
+        s.interacted &&
+          ((s.system === 'pendulum' && s.worldId && s.worldId !== 'TIERRA') ||
+            (typeof s.totalInitialEnergyJ === 'number' && s.totalInitialEnergyJ >= 4.0)),
       );
     default:
       return false;

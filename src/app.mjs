@@ -54,6 +54,13 @@ import {
   computeLimitingReactant,
 } from './science/stoichiometry.mjs';
 import { CIRCUIT_TOPOLOGIES, computeCircuitState } from './science/circuits_ohm.mjs';
+import { TRAIT_PRESETS, computeMendelCross } from './science/mendel_genetics.mjs';
+import {
+  ELEMENT_CATALOG,
+  computeAtomState,
+  computeBohrTransition,
+} from './science/atomic_orbitals.mjs';
+import { OSCILLATOR_WORLDS, computeOscillatorState } from './science/harmonic_energy.mjs';
 import {
   BACHILLERATO_GUIDES,
   evaluateMission,
@@ -63,6 +70,11 @@ import { getTextbookTutorInsight } from './pedagogy/textbook_tutor.mjs';
 import { getBookCasesForModule } from './pedagogy/book_cases.mjs';
 import { getHomeLabExperiment } from './pedagogy/home_labs.mjs';
 import { getConceptBridge, getGlossaryForModule } from './pedagogy/concept_bridges.mjs';
+import {
+  TOTAL_EXAM_QUESTIONS,
+  getExamQuestionsForModule,
+  gradeExamAttempt,
+} from './pedagogy/exam_trainer.mjs';
 import {
   drawCellMitosisPlot,
   drawGasIsothermPlot,
@@ -87,6 +99,16 @@ import {
   updateOsmosisParticles,
 } from './scenes/textbook_scenes.mjs';
 import {
+  drawAtomSpectrumPlot,
+  drawMendelPlot,
+  drawOscillatorEnergyPlot,
+  renderAtomScene,
+  renderMendelScene,
+  renderOscillatorScene,
+  updateAtomElectrons,
+  updateOscillatorMotion,
+} from './scenes/curriculum_v6_scenes.mjs';
+import {
   MODULE_DISCIPLINE_MAP,
   buildTelemetryFilename,
   downloadTextFile,
@@ -103,6 +125,7 @@ const EXPERIMENTS = {
     { id: 'bio-microscopy', label: '1C Microscopio' },
     { id: 'bio-cell', label: '1D Mitosis' },
     { id: 'bio-osmosis', label: '1E Ósmosis' },
+    { id: 'bio-mendel', label: '1F Mendel' },
   ],
   chem: [
     { id: 'chem-vsepr', label: '2A VSEPR' },
@@ -110,6 +133,7 @@ const EXPERIMENTS = {
     { id: 'chem-ph', label: '2C pH' },
     { id: 'chem-gas', label: '2D PV=nRT' },
     { id: 'chem-stoich', label: '2E Estequiometría' },
+    { id: 'chem-atomic', label: '2F Átomo' },
   ],
   phys: [
     { id: 'phys-waves', label: '3A Ondas' },
@@ -117,6 +141,7 @@ const EXPERIMENTS = {
     { id: 'phys-projectile', label: '3C Proyectiles' },
     { id: 'phys-optics', label: '3D Snell' },
     { id: 'phys-circuits', label: '3E Circuitos' },
+    { id: 'phys-energy', label: '3F Energía' },
   ],
 };
 
@@ -127,6 +152,7 @@ const QUIZZES = Object.fromEntries(
 
 const TOTAL_MODULES = Object.keys(MODULE_DISCIPLINE_MAP).length;
 const MISSIONS_STORAGE_KEY = 'scilab_missions_v4';
+const EXAM_MASTERY_STORAGE_KEY = 'scilab_exam_mastery_v6';
 const STUDENT_NAME_STORAGE_KEY = 'scilab_student_name';
 
 const reducedMotion =
@@ -177,7 +203,35 @@ function saveStudentName(name) {
   }
 }
 
+function loadExamMastery() {
+  const valid = new Set();
+  try {
+    const raw = window.localStorage.getItem(EXAM_MASTERY_STORAGE_KEY);
+    if (!raw) return valid;
+    const arr = JSON.parse(raw);
+    if (Array.isArray(arr)) {
+      for (const id of arr) {
+        if (typeof id === 'string' && id.startsWith('exam-')) {
+          valid.add(id);
+        }
+      }
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+  return valid;
+}
+
+function saveExamMastery(masterySet) {
+  try {
+    window.localStorage.setItem(EXAM_MASTERY_STORAGE_KEY, JSON.stringify([...masterySet]));
+  } catch {
+    // Ignore storage write errors
+  }
+}
+
 const completedMissions = loadCompletedMissions();
+const passedExamQuestions = loadExamMastery();
 
 const canvas = document.getElementById('scene');
 const stageWrap = document.getElementById('stage-wrap');
@@ -211,6 +265,13 @@ const workedTitleEl = document.getElementById('worked-title');
 const workedStatementEl = document.getElementById('worked-statement');
 const workedStepsEl = document.getElementById('worked-steps');
 const workedAnswerEl = document.getElementById('worked-answer');
+const examTrainerSection = document.getElementById('exam-trainer-section');
+const examMasteryBadge = document.getElementById('exam-mastery-badge');
+const examLevelTabsEl = document.getElementById('exam-level-tabs');
+const examPromptEl = document.getElementById('exam-prompt');
+const examOptionsEl = document.getElementById('exam-options');
+const examFeedbackEl = document.getElementById('exam-feedback');
+const examDemo3dBtn = document.getElementById('exam-demo-3d');
 const bookCasesSection = document.getElementById('book-cases-section');
 const bookCasesButtonsEl = document.getElementById('book-cases-buttons');
 const bookCaseNarrativeEl = document.getElementById('book-case-narrative');
@@ -250,6 +311,7 @@ const state = {
   disc: 'bio',
   exp: 'bio-dna',
   activeCaseId: null,
+  examLevel: 1,
   camTarget: new THREE.Vector3(0, 0.8, 19.5),
   camLook: new THREE.Vector3(0, 0, 0),
   movingCam: false,
@@ -286,6 +348,11 @@ const state = {
   osmSoluteId: 'NaCl',
   osmExtConcM: 0.15,
   osmInteracted: false,
+  // 1F Mendel
+  mendelTrait: 'GUISANTE_COLOR',
+  mendelP1: 'Aa',
+  mendelP2: 'Aa',
+  mendelInteracted: false,
   // 2A VSEPR
   molId: 'H2O',
   chemTempK: 300,
@@ -306,6 +373,10 @@ const state = {
   stoichRxn: 'AGUA',
   stoichM1: 1.5,
   stoichM2: 3.0,
+  // 2F Atomic Orbitals & Bohr
+  atomSymbol: 'Na',
+  atomCharge: 0,
+  atomExcited: false,
   // 3A Waves
   waveParams: { ...DEFAULT_WAVE_PARAMS },
   // 3B Kepler (default v0=2.05 starts visibly elliptical so mission stays pending on load)
@@ -333,6 +404,15 @@ const state = {
   circR2: 12,
   circR3: 12,
   circSwitch: true,
+  // 3F Harmonic Energy & Pendulum
+  oscSystem: 'spring',
+  oscWorld: 'TIERRA',
+  oscMassKg: 1.0,
+  oscSpringK: 25,
+  oscLengthM: 1.5,
+  oscDamping: 0.0,
+  oscTimeS: 0.0,
+  oscInteracted: false,
 };
 
 if (studentNameInput) {
@@ -386,16 +466,19 @@ const groups = {
   'bio-microscopy': new THREE.Group(),
   'bio-cell': new THREE.Group(),
   'bio-osmosis': new THREE.Group(),
+  'bio-mendel': new THREE.Group(),
   'chem-vsepr': new THREE.Group(),
   'chem-kinetics': new THREE.Group(),
   'chem-ph': new THREE.Group(),
   'chem-gas': new THREE.Group(),
   'chem-stoich': new THREE.Group(),
+  'chem-atomic': new THREE.Group(),
   'phys-waves': new THREE.Group(),
   'phys-kepler': new THREE.Group(),
   'phys-projectile': new THREE.Group(),
   'phys-optics': new THREE.Group(),
   'phys-circuits': new THREE.Group(),
+  'phys-energy': new THREE.Group(),
 };
 for (const [k, g] of Object.entries(groups)) {
   g.visible = k === 'bio-dna';
@@ -974,6 +1057,116 @@ function rebuildCircuitScene() {
   renderCircuitsScene(groups['phys-circuits'], getCircuitState());
 }
 
+// --- 1F, 2F, 3F: CURRICULUM V6 SCENES HELPERS --------------------------------
+function normalizeMendelGenotype(traitId, raw, role = 'p1') {
+  const preset = TRAIT_PRESETS[traitId] || TRAIT_PRESETS.GUISANTE_COLOR;
+  const opts =
+    preset.mode === 'x_linked'
+      ? role === 'p2'
+        ? preset.fatherOptions
+        : preset.motherOptions
+      : preset.parentOptions;
+  let val = String(raw || '').trim();
+  if (preset.mode === 'incomplete') {
+    if (val === 'BB') val = 'rr';
+    else if (val === 'RB' || val === 'BR') val = 'Rr';
+  }
+  if (opts.includes(val)) return val;
+  if (preset.mode === 'mendelian') return 'Aa';
+  if (preset.mode === 'incomplete') return 'Rr';
+  if (preset.mode === 'abo') return role === 'p2' ? 'IBi' : 'IAi';
+  return role === 'p2' ? 'XDY' : 'XDXd';
+}
+
+function syncMendelParentSelects() {
+  const preset = TRAIT_PRESETS[state.mendelTrait] || TRAIT_PRESETS.GUISANTE_COLOR;
+  const p1Opts = preset.mode === 'x_linked' ? preset.motherOptions : preset.parentOptions;
+  const p2Opts = preset.mode === 'x_linked' ? preset.fatherOptions : preset.parentOptions;
+  state.mendelP1 = normalizeMendelGenotype(preset.id, state.mendelP1, 'p1');
+  state.mendelP2 = normalizeMendelGenotype(preset.id, state.mendelP2, 'p2');
+
+  const selP1 = document.getElementById('mendel-p1');
+  const selP2 = document.getElementById('mendel-p2');
+  const p1Prefix = preset.mode === 'x_linked' ? 'Madre' : 'P1';
+  const p2Prefix = preset.mode === 'x_linked' ? 'Padre' : 'P2';
+  if (selP1) {
+    selP1.innerHTML = '';
+    for (const optVal of p1Opts) {
+      const opt = document.createElement('option');
+      opt.value = optVal;
+      opt.textContent = `${p1Prefix}: ${optVal}`;
+      selP1.appendChild(opt);
+    }
+    selP1.value = state.mendelP1;
+  }
+  if (selP2) {
+    selP2.innerHTML = '';
+    for (const optVal of p2Opts) {
+      const opt = document.createElement('option');
+      opt.value = optVal;
+      opt.textContent = `${p2Prefix}: ${optVal}`;
+      selP2.appendChild(opt);
+    }
+    selP2.value = state.mendelP2;
+  }
+}
+
+function getMendelState() {
+  return {
+    mendelTraitId: state.mendelTrait,
+    mendelP1: state.mendelP1,
+    mendelP2: state.mendelP2,
+  };
+}
+
+function rebuildMendelScene() {
+  renderMendelScene(groups['bio-mendel'], getMendelState());
+}
+
+function clampAtomCharge(symbol, rawCharge) {
+  const el = ELEMENT_CATALOG[symbol] || ELEMENT_CATALOG.Na;
+  const c = Math.trunc(Number(rawCharge));
+  if (!Number.isFinite(c) || el.atomicNumber - c < 0) return 0;
+  return Math.max(-1, Math.min(2, c));
+}
+
+function getAtomStateParams() {
+  return {
+    atomSymbol: state.atomSymbol,
+    atomCharge: state.atomCharge,
+    atomExcited: state.atomExcited,
+  };
+}
+
+function rebuildAtomScene() {
+  renderAtomScene(groups['chem-atomic'], getAtomStateParams());
+}
+
+function syncOscSystemControls() {
+  const isSpring = state.oscSystem === 'spring';
+  const kWrap = document.getElementById('osc-k-wrap');
+  const lenWrap = document.getElementById('osc-len-wrap');
+  if (kWrap) kWrap.classList.toggle('hidden', !isSpring);
+  if (lenWrap) lenWrap.classList.toggle('hidden', isSpring);
+}
+
+function getOscStateParams() {
+  return {
+    oscSystem: state.oscSystem,
+    oscWorld: state.oscWorld,
+    oscMassKg: state.oscMassKg,
+    oscSpringK: state.oscSpringK,
+    oscLengthM: state.oscLengthM,
+    oscDamping: state.oscDamping,
+    oscTimeS: state.oscTimeS,
+  };
+}
+
+function rebuildOscScene() {
+  syncOscSystemControls();
+  renderOscillatorScene(groups['phys-energy'], getOscStateParams());
+}
+
 // --- 2A: VSEPR ---------------------------------------------------------------
 let chemAtoms = [];
 const bondMat = new THREE.MeshPhysicalMaterial({ color: 0x94a3b8, roughness: 0.25, clearcoat: 0.8 });
@@ -1220,6 +1413,47 @@ function buildMissionSnapshot(expId) {
       totalPowerW: circ.totalPowerW,
     };
   }
+  if (expId === 'bio-mendel') {
+    const cross = computeMendelCross({
+      traitId: state.mendelTrait,
+      parent1: state.mendelP1,
+      parent2: state.mendelP2,
+    });
+    return {
+      interacted: state.mendelInteracted,
+      traitId: cross.traitId,
+      hasRecessiveOffspring: cross.affectedPct > 0,
+    };
+  }
+  if (expId === 'chem-atomic') {
+    const atom = computeAtomState({
+      symbol: state.atomSymbol,
+      charge: state.atomCharge,
+      excited: state.atomExcited,
+    });
+    return {
+      excited: atom.excited,
+      photonWavelengthNm: atom.photonWavelengthNm,
+    };
+  }
+  if (expId === 'phys-energy') {
+    const osc = computeOscillatorState({
+      system: state.oscSystem,
+      massKg: state.oscMassKg,
+      springKNm: state.oscSpringK,
+      lengthM: state.oscLengthM,
+      amplitudeM: 0.65,
+      dampingRatio: state.oscDamping,
+      worldId: state.oscWorld,
+      timeS: state.oscTimeS,
+    });
+    return {
+      interacted: state.oscInteracted,
+      system: osc.system,
+      worldId: osc.worldId,
+      totalInitialEnergyJ: osc.totalInitialEnergyJ,
+    };
+  }
   return {};
 }
 
@@ -1381,6 +1615,43 @@ function buildTutorSnapshot(expId) {
       totalCurrentA: circ.totalCurrentA,
     };
   }
+  if (expId === 'bio-mendel') {
+    return {
+      traitId: state.mendelTrait,
+      parent1: state.mendelP1,
+      parent2: state.mendelP2,
+    };
+  }
+  if (expId === 'chem-atomic') {
+    const atom = computeAtomState({
+      symbol: state.atomSymbol,
+      charge: state.atomCharge,
+      excited: state.atomExcited,
+    });
+    const el = ELEMENT_CATALOG[atom.symbol];
+    return {
+      symbol: atom.symbol,
+      protons: atom.protons,
+      neutrons: atom.neutrons,
+      electrons: atom.electrons,
+      charge: atom.charge,
+      excited: atom.excited,
+      wavelengthNm: atom.photonWavelengthNm ?? el?.flameTest?.wavelengthNm ?? 589,
+    };
+  }
+  if (expId === 'phys-energy') {
+    const world = OSCILLATOR_WORLDS[state.oscWorld] || OSCILLATOR_WORLDS.TIERRA;
+    return {
+      system: state.oscSystem,
+      massKg: state.oscMassKg,
+      springK: state.oscSpringK,
+      lengthM: state.oscLengthM,
+      amplitudeM: 0.65,
+      dampingRatio: state.oscDamping,
+      worldId: world.id,
+      gravityMs2: world.gMs2,
+    };
+  }
   return {};
 }
 
@@ -1500,10 +1771,84 @@ function renderHomeLab(expId) {
   homeLabSafetyEl.textContent = `Seguridad: ${lab.safetyEs}`;
 }
 
-function applyBookCase(caseItem) {
-  if (!caseItem || !caseItem.params) return;
-  const expId = caseItem.moduleId;
-  const p = caseItem.params;
+function renderExamTrainer(expId = state.exp) {
+  if (!examMasteryBadge || !examLevelTabsEl || !examPromptEl || !examOptionsEl || !examFeedbackEl) {
+    return;
+  }
+  const questions = getExamQuestionsForModule(expId);
+  const masteredCount = passedExamQuestions.size;
+  examMasteryBadge.textContent = `Dominio ${masteredCount}/${TOTAL_EXAM_QUESTIONS}`;
+  examMasteryBadge.dataset.done = String(masteredCount >= TOTAL_EXAM_QUESTIONS);
+
+  if (questions.length === 0) {
+    examLevelTabsEl.innerHTML = '';
+    examPromptEl.textContent = '';
+    examOptionsEl.innerHTML = '';
+    examFeedbackEl.textContent = '';
+    if (examDemo3dBtn) examDemo3dBtn.classList.add('hidden');
+    return;
+  }
+
+  const levelIdx = Math.max(0, Math.min(questions.length - 1, (state.examLevel || 1) - 1));
+  const activeQ = questions[levelIdx];
+  const shortLabels = ['N1 Visual', 'N2 Cálculo', 'N3 Olimpiada'];
+
+  examLevelTabsEl.innerHTML = '';
+  questions.forEach((q, idx) => {
+    const tab = document.createElement('button');
+    tab.type = 'button';
+    tab.role = 'tab';
+    tab.className = 'exam-lvl-btn';
+    const passed = passedExamQuestions.has(q.id);
+    tab.dataset.passed = String(passed);
+    tab.setAttribute('aria-selected', String(idx === levelIdx));
+    tab.textContent = `${shortLabels[idx] || `N${q.level}`}${passed ? ' ✓' : ''}`;
+    tab.addEventListener('click', () => {
+      state.examLevel = q.level;
+      renderExamTrainer(expId);
+    });
+    examLevelTabsEl.appendChild(tab);
+  });
+
+  examPromptEl.textContent = activeQ.promptEs;
+  examFeedbackEl.textContent = passedExamQuestions.has(activeQ.id)
+    ? `Superado ✓ · Fuente: ${activeQ.bookSourceEs}`
+    : '';
+  examOptionsEl.innerHTML = '';
+
+  activeQ.optionsEs.forEach((optText, optIdx) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'quiz-btn';
+    btn.textContent = optText;
+    btn.addEventListener('click', () => {
+      examOptionsEl.querySelectorAll('.quiz-btn').forEach((b) => b.classList.remove('correct', 'wrong'));
+      const res = gradeExamAttempt(activeQ.id, optIdx);
+      btn.classList.add(res.correct ? 'correct' : 'wrong');
+      examFeedbackEl.textContent = `${res.feedbackEs} (${activeQ.bookSourceEs})`;
+      if (res.correct && !passedExamQuestions.has(activeQ.id)) {
+        passedExamQuestions.add(activeQ.id);
+        saveExamMastery(passedExamQuestions);
+        examMasteryBadge.textContent = `Dominio ${passedExamQuestions.size}/${TOTAL_EXAM_QUESTIONS}`;
+        examMasteryBadge.dataset.done = String(passedExamQuestions.size >= TOTAL_EXAM_QUESTIONS);
+        const tabs = examLevelTabsEl.querySelectorAll('.exam-lvl-btn');
+        if (tabs[levelIdx]) {
+          tabs[levelIdx].dataset.passed = 'true';
+          tabs[levelIdx].textContent = `${shortLabels[levelIdx] || `N${activeQ.level}`} ✓`;
+        }
+      }
+    });
+    examOptionsEl.appendChild(btn);
+  });
+
+  if (examDemo3dBtn) {
+    examDemo3dBtn.classList.remove('hidden');
+    examDemo3dBtn.dataset.questionId = activeQ.id;
+  }
+}
+
+function applyModuleParams(expId, p) {
+  if (!expId || !p || typeof p !== 'object') return;
 
   if (state.exp !== expId && MODULE_DISCIPLINE_MAP[expId]) {
     selectDiscipline(MODULE_DISCIPLINE_MAP[expId], expId);
@@ -1754,10 +2099,76 @@ function applyBookCase(caseItem) {
     swBtn.dataset.active = String(state.circSwitch);
     swBtn.textContent = state.circSwitch ? 'Interruptor: ON' : 'Interruptor: OFF';
     rebuildCircuitScene();
+  } else if (expId === 'bio-mendel') {
+    if (p.trait && TRAIT_PRESETS[p.trait]) {
+      state.mendelTrait = p.trait;
+      document.getElementById('mendel-trait').value = p.trait;
+    }
+    if (p.p1 !== undefined) state.mendelP1 = String(p.p1);
+    if (p.p2 !== undefined) state.mendelP2 = String(p.p2);
+    syncMendelParentSelects();
+    state.mendelInteracted = true;
+    rebuildMendelScene();
+  } else if (expId === 'chem-atomic') {
+    const rawElem = p.elem ?? p.symbol;
+    if (rawElem && ELEMENT_CATALOG[rawElem]) {
+      state.atomSymbol = rawElem;
+      document.getElementById('atom-elem').value = rawElem;
+    }
+    if (p.charge !== undefined) {
+      state.atomCharge = clampAtomCharge(state.atomSymbol, p.charge);
+    } else {
+      state.atomCharge = clampAtomCharge(state.atomSymbol, state.atomCharge);
+    }
+    document.getElementById('atom-charge').value = String(state.atomCharge);
+    if (p.excited !== undefined) {
+      state.atomExcited = Boolean(p.excited);
+    }
+    const exBtn = document.getElementById('atom-excite');
+    exBtn.dataset.active = String(state.atomExcited);
+    exBtn.textContent = state.atomExcited ? 'Llama / Excitación: ON' : 'Llama / Excitación: OFF';
+    rebuildAtomScene();
+  } else if (expId === 'phys-energy') {
+    const rawSys = p.sys ?? p.system;
+    if (rawSys === 'spring' || rawSys === 'pendulum') {
+      state.oscSystem = rawSys;
+      document.getElementById('osc-system').value = rawSys;
+    }
+    if (p.world && OSCILLATOR_WORLDS[p.world]) {
+      state.oscWorld = p.world;
+      document.getElementById('osc-world').value = p.world;
+    }
+    if (p.mass !== undefined && Number.isFinite(Number(p.mass))) {
+      state.oscMassKg = Math.max(0.5, Math.min(4.0, Number(p.mass)));
+      document.getElementById('osc-mass').value = String(state.oscMassKg);
+      document.getElementById('osc-mass-val').textContent = `${state.oscMassKg.toFixed(1)} kg`;
+    }
+    if (p.k !== undefined && Number.isFinite(Number(p.k))) {
+      state.oscSpringK = Math.max(10, Math.min(50, Number(p.k)));
+      document.getElementById('osc-k').value = String(state.oscSpringK);
+      document.getElementById('osc-k-val').textContent = `${Math.round(state.oscSpringK)} N/m`;
+    }
+    if (p.len !== undefined && Number.isFinite(Number(p.len))) {
+      state.oscLengthM = Math.max(0.6, Math.min(2.6, Number(p.len)));
+      document.getElementById('osc-len').value = String(state.oscLengthM);
+      document.getElementById('osc-len-val').textContent = `${state.oscLengthM.toFixed(1)} m`;
+    }
+    if (p.damp !== undefined && Number.isFinite(Number(p.damp))) {
+      state.oscDamping = Math.max(0, Math.min(0.2, Number(p.damp)));
+      document.getElementById('osc-damp').value = String(state.oscDamping);
+      document.getElementById('osc-damp-val').textContent = state.oscDamping.toFixed(2);
+    }
+    state.oscTimeS = 0;
+    state.oscInteracted = true;
+    rebuildOscScene();
   }
+}
 
+function applyBookCase(caseItem) {
+  if (!caseItem || !caseItem.params) return;
+  applyModuleParams(caseItem.moduleId, caseItem.params);
   state.activeCaseId = caseItem.id;
-  renderBookCases(expId);
+  renderBookCases(caseItem.moduleId);
   syncPanel(true);
 }
 
@@ -1820,6 +2231,7 @@ function setHsMode(enabled, syncUrl = true) {
   if (bookCasesSection) bookCasesSection.classList.toggle('is-hidden', !state.hsMode);
   if (textbookTrapSection) textbookTrapSection.classList.toggle('is-hidden', !state.hsMode);
   if (workedProblemSection) workedProblemSection.classList.toggle('is-hidden', !state.hsMode);
+  if (examTrainerSection) examTrainerSection.classList.toggle('is-hidden', !state.hsMode);
   if (conceptBridgeSection) conceptBridgeSection.classList.toggle('is-hidden', !state.hsMode);
   if (homeLabSection) homeLabSection.classList.toggle('is-hidden', !state.hsMode);
   if (syncUrl) syncShareableUrl();
@@ -1862,13 +2274,16 @@ function syncPanel(shouldEvaluateMission = true) {
     exp === 'bio-microscopy' ||
     exp === 'bio-cell' ||
     exp === 'bio-osmosis' ||
+    exp === 'bio-mendel' ||
     exp === 'chem-kinetics' ||
     exp === 'chem-ph' ||
     exp === 'chem-gas' ||
     exp === 'chem-stoich' ||
+    exp === 'chem-atomic' ||
     exp === 'phys-projectile' ||
     exp === 'phys-optics' ||
-    exp === 'phys-circuits';
+    exp === 'phys-circuits' ||
+    exp === 'phys-energy';
   plotWrap.classList.toggle('hidden', !showPlot);
   plotWrap.classList.toggle('micro-mode', exp === 'bio-microscopy');
   if (exp === 'bio-microscopy') {
@@ -1971,6 +2386,26 @@ function syncPanel(shouldEvaluateMission = true) {
     drawOsmosisPlot(plotCtx, plotCanvas.width, plotCanvas.height, os);
     hudTelemetry.textContent = `${cellLabel} · ${osm.tonicity} · ${osm.extOsmolarityMosm.toFixed(0)} mOsm/L`;
     statusLine.textContent = `1E Ósmosis (${cellLabel}): ${osm.tonicity}, agua ${osm.waterFlowDirection.toLowerCase()} (${osm.cellState}).`;
+  } else if (exp === 'bio-mendel') {
+    const ms = getMendelState();
+    const preset = TRAIT_PRESETS[state.mendelTrait] || TRAIT_PRESETS.GUISANTE_COLOR;
+    const cross = computeMendelCross({
+      traitId: state.mendelTrait,
+      parent1: state.mendelP1,
+      parent2: state.mendelP2,
+    });
+    panelTitle.textContent = `1F · Mendel (${preset.id})`;
+    panelFormula.textContent = `P1 ${cross.parent1} x P2 ${cross.parent2} · Proporción ${cross.ratioLabelEs}`;
+    m1Label.textContent = 'Proporción'; m1Val.textContent = cross.ratioLabelEs;
+    m2Label.textContent = 'Portadores'; m2Val.textContent = `${cross.carrierPct.toFixed(0)}%`;
+    m3Label.textContent = 'Recesivo'; m3Val.textContent = `${cross.affectedPct.toFixed(0)}%`;
+    panelReadout.textContent = cross.summaryEs;
+    panelGuide.textContent = `${preset.nameEs}: cada casilla del cuadro de Punnett 2x2 representa 25% de probabilidad independiente por nacimiento o semilla.`;
+    plotTitle.textContent = 'Fenotipos (Punnett)';
+    plotValue.textContent = cross.ratioLabelEs;
+    drawMendelPlot(plotCtx, plotCanvas.width, plotCanvas.height, ms);
+    hudTelemetry.textContent = `${cross.parent1} x ${cross.parent2} · ${cross.ratioLabelEs}`;
+    statusLine.textContent = `1F Genética (${preset.nameEs}): ${cross.parent1} x ${cross.parent2}, proporción ${cross.ratioLabelEs}.`;
   } else if (exp === 'chem-vsepr') {
     const mol = getMolecule(state.molId);
     const mass = molarMass(state.molId);
@@ -2060,6 +2495,31 @@ function syncPanel(shouldEvaluateMission = true) {
     drawStoichiometryPlot(plotCtx, plotCanvas.width, plotCanvas.height, ss);
     hudTelemetry.textContent = `${rxn.id} · Lim ${res.limitingFormula} · ${totalProdMol.toFixed(2)} mol`;
     statusLine.textContent = `2E Estequiometría (${rxn.id}): reactivo limitante ${res.limitingFormula}, ${totalProdMol.toFixed(2)} mol de producto.`;
+  } else if (exp === 'chem-atomic') {
+    const as = getAtomStateParams();
+    const atom = computeAtomState({
+      symbol: state.atomSymbol,
+      charge: state.atomCharge,
+      excited: state.atomExcited,
+    });
+    const chargeStr = atom.charge === 0 ? '0' : atom.charge > 0 ? `+${atom.charge}` : String(atom.charge);
+    const bohr = computeBohrTransition({ nInitial: 3, nFinal: 2, atomicNumber: 1 });
+    panelTitle.textContent = `2F · Átomo (${atom.symbol} · Z=${atom.protons})`;
+    panelFormula.textContent = `${atom.electronConfig} · Capas [${atom.shells.join(', ')}] · E = h·c/λ`;
+    m1Label.textContent = 'p⁺ / n⁰ / e⁻'; m1Val.textContent = `${atom.protons}/${atom.neutrons}/${atom.electrons}`;
+    m2Label.textContent = 'Carga'; m2Val.textContent = chargeStr;
+    m3Label.textContent = 'Emisión'; m3Val.textContent = atom.photonWavelengthNm ? `${atom.photonWavelengthNm} nm` : 'Base';
+    panelReadout.textContent = atom.excited && atom.photonWavelengthNm
+      ? `Fotón emitido: ${atom.photonWavelengthNm} nm (${atom.photonEnergyEv} eV) · ${atom.flameLabelEs}.`
+      : `${atom.nameEs} (${atom.ionTypeEs}, valencia ${atom.valenceElectrons} e⁻) · Ref. H-alfa ${bohr.wavelengthNm} nm.`;
+    panelGuide.textContent = 'Cambia el elemento, forma cationes/aniones o activa la excitación a la llama para observar el espectro discreto de Bohr.';
+    plotTitle.textContent = 'Espectro de Emisión';
+    plotValue.textContent = atom.photonWavelengthNm ? `${atom.photonWavelengthNm} nm` : 'Fundamental';
+    drawAtomSpectrumPlot(plotCtx, plotCanvas.width, plotCanvas.height, as);
+    hudTelemetry.textContent = `${atom.symbol} (${chargeStr}) · ${atom.electrons} e⁻${atom.excited ? ' · Llama ON' : ''}`;
+    statusLine.textContent = atom.excited
+      ? `2F Átomo (${atom.nameEs}): emisión excitada a ${atom.photonWavelengthNm} nm (${atom.flameLabelEs}).`
+      : `2F Átomo (${atom.nameEs}, Z=${atom.protons}): ${atom.electronConfig} (${atom.ionTypeEs}).`;
   } else if (exp === 'phys-waves') {
     const lam = wavelengthMeters(state.waveParams.waveSpeedMs, state.waveParams.frequency);
     const reg = interferenceType(state.waveParams.phaseOffset);
@@ -2103,30 +2563,7 @@ function syncPanel(shouldEvaluateMission = true) {
     hudTelemetry.textContent = `${world.id} · R=${pm.rangeM.toFixed(1)} m · ${state.projAngleDeg}°`;
     statusLine.textContent = `3C Proyectiles (${world.id}): alcance ${pm.rangeM.toFixed(1)} m vs diana ${state.projTargetM} m.`;
   } else if (exp === 'phys-optics') {
-    if (state.exp === 'phys-circuits') {
-    const circ = computeCircuitState({
-      topology: state.circTopo,
-      voltageV: state.circVolt,
-      resistancesOhm: [state.circR1, state.circR2, state.circR3],
-      fuseLimitA: 8.0,
-      switchClosed: state.circSwitch,
-    });
-    return {
-      timestamp_s: ts,
-      module: state.exp,
-      topology: circ.topology,
-      voltage_V: circ.voltageV,
-      r1_ohm: state.circR1,
-      r2_ohm: state.circR2,
-      r3_ohm: state.circR3,
-      req_ohm: Math.round(circ.equivalentResistanceOhm * 1000) / 1000,
-      current_A: Math.round(circ.totalCurrentA * 1000) / 1000,
-      power_W: Math.round(circ.totalPowerW * 100) / 100,
-      switch_closed: circ.switchClosed,
-      fuse_blown: circ.fuseBlown,
-    };
-  }
-  const os = getOpticsState();
+    const os = getOpticsState();
     const snell = computeSnellRefraction(os);
     const critTxt = snell.criticalAngleDeg !== null ? `${snell.criticalAngleDeg.toFixed(1)}°` : 'N/A';
     panelTitle.textContent = `3D · Snell (${state.optM1} -> ${state.optM2})`;
@@ -2175,6 +2612,35 @@ function syncPanel(shouldEvaluateMission = true) {
     statusLine.textContent = circ.fuseBlown
       ? `3E Circuitos: fusible quemado (${circ.rawCurrentA.toFixed(2)} A > 8.0 A).`
       : `3E Circuitos (${topoName}): V=${state.circVolt} V, I=${circ.totalCurrentA.toFixed(2)} A, P=${circ.totalPowerW.toFixed(1)} W.`;
+  } else if (exp === 'phys-energy') {
+    const os = getOscStateParams();
+    const osc = computeOscillatorState({
+      system: state.oscSystem,
+      massKg: state.oscMassKg,
+      springKNm: state.oscSpringK,
+      lengthM: state.oscLengthM,
+      amplitudeM: 0.65,
+      dampingRatio: state.oscDamping,
+      worldId: state.oscWorld,
+      timeS: state.oscTimeS,
+    });
+    const sysName = state.oscSystem === 'pendulum' ? 'Péndulo' : 'Resorte Hooke';
+    panelTitle.textContent = `3F · Energía (${sysName})`;
+    panelFormula.textContent = state.oscSystem === 'pendulum'
+      ? `T = 2π√(L/g) = ${osc.periodS.toFixed(2)} s · g = ${osc.gravityMs2.toFixed(2)} m/s²`
+      : `T = 2π√(m/k) = ${osc.periodS.toFixed(2)} s · E₀ = ½kA² = ${osc.totalInitialEnergyJ.toFixed(2)} J`;
+    m1Label.textContent = 'Periodo T'; m1Val.textContent = `${osc.periodS.toFixed(2)} s`;
+    m2Label.textContent = 'Energía E₀'; m2Val.textContent = `${osc.totalInitialEnergyJ.toFixed(2)} J`;
+    m3Label.textContent = 'Frec. f'; m3Val.textContent = `${osc.frequencyHz.toFixed(2)} Hz`;
+    panelReadout.textContent = `Ec = ${osc.kineticEnergyJ.toFixed(2)} J · Ep = ${osc.potentialEnergyJ.toFixed(2)} J · Eterm = ${osc.thermalDissipatedJ.toFixed(2)} J (${osc.worldId}).`;
+    panelGuide.textContent = state.oscSystem === 'pendulum'
+      ? 'El periodo del péndulo simple depende de L y la gravedad g del planeta, no de la masa del péndulo.'
+      : 'En el oscilador masa-resorte, Ec y Ep se intercambian en contrafase mientras E_total se conserva sin rozamiento.';
+    plotTitle.textContent = 'Energía Ec / Ep (J)';
+    plotValue.textContent = `T = ${osc.periodS.toFixed(2)} s`;
+    drawOscillatorEnergyPlot(plotCtx, plotCanvas.width, plotCanvas.height, os, state.oscTimeS);
+    hudTelemetry.textContent = `${sysName} · T=${osc.periodS.toFixed(2)} s · E₀=${osc.totalInitialEnergyJ.toFixed(2)} J`;
+    statusLine.textContent = `3F Energía (${sysName}, ${osc.worldId}): T = ${osc.periodS.toFixed(2)} s, E₀ = ${osc.totalInitialEnergyJ.toFixed(2)} J.`;
   }
 
   renderTextbookTutor(exp);
@@ -2216,6 +2682,14 @@ function getShareableParams() {
       ...modeExtra,
     };
   }
+  if (state.exp === 'bio-mendel') {
+    return {
+      trait: state.mendelTrait,
+      p1: state.mendelP1,
+      p2: state.mendelP2,
+      ...modeExtra,
+    };
+  }
   if (state.exp === 'chem-vsepr') return { mol: state.molId, temp: state.chemTempK, ...modeExtra };
   if (state.exp === 'chem-kinetics') {
     return { temp: state.kinTempK, cat: state.catalyzed ? '1' : '0', ...modeExtra };
@@ -2237,6 +2711,14 @@ function getShareableParams() {
       rxn: state.stoichRxn,
       m1: state.stoichM1.toFixed(2),
       m2: state.stoichM2.toFixed(2),
+      ...modeExtra,
+    };
+  }
+  if (state.exp === 'chem-atomic') {
+    return {
+      elem: state.atomSymbol,
+      charge: state.atomCharge,
+      excited: state.atomExcited ? '1' : '0',
       ...modeExtra,
     };
   }
@@ -2268,6 +2750,17 @@ function getShareableParams() {
       r1: state.circR1,
       r2: state.circR2,
       sw: state.circSwitch ? '1' : '0',
+      ...modeExtra,
+    };
+  }
+  if (state.exp === 'phys-energy') {
+    return {
+      sys: state.oscSystem,
+      world: state.oscWorld,
+      mass: state.oscMassKg.toFixed(1),
+      k: Math.round(state.oscSpringK),
+      len: state.oscLengthM.toFixed(1),
+      damp: state.oscDamping.toFixed(2),
       ...modeExtra,
     };
   }
@@ -2362,6 +2855,23 @@ function buildTelemetrySample(timestampSec) {
       cell_state: osm.cellState,
     };
   }
+  if (state.exp === 'bio-mendel') {
+    const cross = computeMendelCross({
+      traitId: state.mendelTrait,
+      parent1: state.mendelP1,
+      parent2: state.mendelP2,
+    });
+    return {
+      timestamp_s: ts,
+      module: state.exp,
+      trait: cross.traitId,
+      parent1: cross.parent1,
+      parent2: cross.parent2,
+      ratio: cross.ratioLabelEs,
+      carrier_pct: cross.carrierPct,
+      affected_pct: cross.affectedPct,
+    };
+  }
   if (state.exp === 'chem-vsepr') {
     const mol = getMolecule(state.molId);
     return {
@@ -2430,6 +2940,25 @@ function buildTelemetrySample(timestampSec) {
       product_moles: Math.round(totalProdMol * 1000) / 1000,
       mass_before_g: Math.round(res.totalMassBeforeG * 100) / 100,
       mass_after_g: Math.round(res.totalMassAfterG * 100) / 100,
+    };
+  }
+  if (state.exp === 'chem-atomic') {
+    const atom = computeAtomState({
+      symbol: state.atomSymbol,
+      charge: state.atomCharge,
+      excited: state.atomExcited,
+    });
+    return {
+      timestamp_s: ts,
+      module: state.exp,
+      symbol: atom.symbol,
+      protons: atom.protons,
+      neutrons: atom.neutrons,
+      electrons: atom.electrons,
+      charge: atom.charge,
+      excited: atom.excited,
+      wavelength_nm: atom.photonWavelengthNm ?? '',
+      photon_eV: atom.photonEnergyEv ?? '',
     };
   }
   if (state.exp === 'phys-waves') {
@@ -2502,6 +3031,32 @@ function buildTelemetrySample(timestampSec) {
       fuse_blown: circ.fuseBlown,
     };
   }
+  if (state.exp === 'phys-energy') {
+    const osc = computeOscillatorState({
+      system: state.oscSystem,
+      massKg: state.oscMassKg,
+      springKNm: state.oscSpringK,
+      lengthM: state.oscLengthM,
+      amplitudeM: 0.65,
+      dampingRatio: state.oscDamping,
+      worldId: state.oscWorld,
+      timeS: state.oscTimeS,
+    });
+    return {
+      timestamp_s: ts,
+      module: state.exp,
+      system: osc.system,
+      world: osc.worldId,
+      gravity_m_s2: osc.gravityMs2,
+      period_s: Math.round(osc.periodS * 1000) / 1000,
+      frequency_Hz: Math.round(osc.frequencyHz * 1000) / 1000,
+      displacement_m: Math.round(osc.displacementM * 1000) / 1000,
+      kinetic_J: Math.round(osc.kineticEnergyJ * 1000) / 1000,
+      potential_J: Math.round(osc.potentialEnergyJ * 1000) / 1000,
+      thermal_J: Math.round(osc.thermalDissipatedJ * 1000) / 1000,
+      total_initial_J: Math.round(osc.totalInitialEnergyJ * 1000) / 1000,
+    };
+  }
   const os = getOpticsState();
   const snell = computeSnellRefraction(os);
   return {
@@ -2551,12 +3106,17 @@ function selectExperiment(expId, evaluateOnSelect = false) {
 
   if (expId === 'bio-cell') rebuildCellScene();
   else if (expId === 'bio-osmosis') rebuildOsmosisScene();
-  else if (expId === 'chem-ph') rebuildPhScene();
+  else if (expId === 'bio-mendel') {
+    syncMendelParentSelects();
+    rebuildMendelScene();
+  } else if (expId === 'chem-ph') rebuildPhScene();
   else if (expId === 'chem-gas') rebuildGasScene();
   else if (expId === 'chem-stoich') rebuildStoichScene();
+  else if (expId === 'chem-atomic') rebuildAtomScene();
   else if (expId === 'phys-projectile') rebuildProjectileScene();
   else if (expId === 'phys-optics') rebuildOpticsScene();
   else if (expId === 'phys-circuits') rebuildCircuitScene();
+  else if (expId === 'phys-energy') rebuildOscScene();
 
   const cams = {
     'bio-dna': { pos: [0, 0.8, 19.5], look: [0, 0, 0] },
@@ -2564,16 +3124,19 @@ function selectExperiment(expId, evaluateOnSelect = false) {
     'bio-microscopy': { pos: [6.2, 5.2, 8.8], look: [0, 0, 0] },
     'bio-cell': { pos: [0, 0.7, 9.8], look: [0, 0, 0] },
     'bio-osmosis': { pos: [0, 1.8, 10.5], look: [0, 0, 0] },
+    'bio-mendel': { pos: [0, 5.2, 8.8], look: [0, 0.2, 0] },
     'chem-vsepr': { pos: [0, 1.2, 8.2], look: [0, 0, 0] },
     'chem-kinetics': { pos: [6.5, 4.5, 11.5], look: [0, 0, 0] },
     'chem-ph': { pos: [2.2, 2.1, 12.2], look: [0, 1.45, 0] },
     'chem-gas': { pos: [2.6, 2.0, 12.0], look: [0.35, 1.1, 0] },
     'chem-stoich': { pos: [0, 2.2, 10.8], look: [0, 0, 0] },
+    'chem-atomic': { pos: [0.6, 2.2, 15.6], look: [0.4, 0.2, 0] },
     'phys-waves': { pos: [0, 10.5, 14.5], look: [0, 0, 0] },
     'phys-kepler': { pos: [0, 14.5, 16.5], look: [0, 0, 0] },
     'phys-projectile': { pos: [0.2, 2.0, 14.5], look: [0, 0.6, 0] },
     'phys-optics': { pos: [0.6, 0.4, 11.4], look: [0, 0, 0] },
     'phys-circuits': { pos: [0, 4.8, 9.6], look: [0, 0, 0] },
+    'phys-energy': { pos: [0.3, 1.6, 11.4], look: [0.2, 0.2, 0] },
   };
   const camCfg = cams[expId];
   state.camTarget.set(...camCfg.pos);
@@ -2585,6 +3148,7 @@ function selectExperiment(expId, evaluateOnSelect = false) {
   }
   renderQuiz(expId);
   renderBookCases(expId);
+  renderExamTrainer(expId);
   renderConceptBridge(expId);
   renderHomeLab(expId);
   syncPanel(evaluateOnSelect);
@@ -3029,6 +3593,121 @@ document.getElementById('circ-switch').addEventListener('click', (e) => {
   syncPanel(true);
 });
 
+// 1F Mendel Genetics
+document.getElementById('mendel-trait').addEventListener('change', (e) => {
+  if (TRAIT_PRESETS[e.target.value]) {
+    state.mendelTrait = e.target.value;
+    state.mendelInteracted = true;
+    syncMendelParentSelects();
+    rebuildMendelScene();
+    syncPanel(true);
+  }
+});
+document.getElementById('mendel-p1').addEventListener('change', (e) => {
+  state.mendelP1 = normalizeMendelGenotype(state.mendelTrait, e.target.value, 'p1');
+  state.mendelInteracted = true;
+  rebuildMendelScene();
+  syncPanel(true);
+});
+document.getElementById('mendel-p2').addEventListener('change', (e) => {
+  state.mendelP2 = normalizeMendelGenotype(state.mendelTrait, e.target.value, 'p2');
+  state.mendelInteracted = true;
+  rebuildMendelScene();
+  syncPanel(true);
+});
+
+// 2F Atomic Orbitals & Bohr Flame Test
+document.getElementById('atom-elem').addEventListener('change', (e) => {
+  if (ELEMENT_CATALOG[e.target.value]) {
+    state.atomSymbol = e.target.value;
+    state.atomCharge = clampAtomCharge(state.atomSymbol, state.atomCharge);
+    document.getElementById('atom-charge').value = String(state.atomCharge);
+    rebuildAtomScene();
+    syncPanel(true);
+  }
+});
+document.getElementById('atom-charge').addEventListener('change', (e) => {
+  state.atomCharge = clampAtomCharge(state.atomSymbol, e.target.value);
+  document.getElementById('atom-charge').value = String(state.atomCharge);
+  rebuildAtomScene();
+  syncPanel(true);
+});
+document.getElementById('atom-excite').addEventListener('click', (e) => {
+  state.atomExcited = !state.atomExcited;
+  e.currentTarget.dataset.active = String(state.atomExcited);
+  e.currentTarget.textContent = state.atomExcited ? 'Llama / Excitación: ON' : 'Llama / Excitación: OFF';
+  rebuildAtomScene();
+  syncPanel(true);
+});
+
+// 3F Harmonic Energy & Pendulum
+document.getElementById('osc-system').addEventListener('change', (e) => {
+  if (e.target.value === 'spring' || e.target.value === 'pendulum') {
+    state.oscSystem = e.target.value;
+    state.oscTimeS = 0;
+    state.oscInteracted = true;
+    rebuildOscScene();
+    syncPanel(true);
+  }
+});
+document.getElementById('osc-world').addEventListener('change', (e) => {
+  if (OSCILLATOR_WORLDS[e.target.value]) {
+    state.oscWorld = e.target.value;
+    state.oscTimeS = 0;
+    state.oscInteracted = true;
+    rebuildOscScene();
+    syncPanel(true);
+  }
+});
+document.getElementById('osc-mass').addEventListener('input', (e) => {
+  state.oscMassKg = Number(e.target.value);
+  state.oscInteracted = true;
+  document.getElementById('osc-mass-val').textContent = `${state.oscMassKg.toFixed(1)} kg`;
+  rebuildOscScene();
+  syncPanel(true);
+});
+document.getElementById('osc-k').addEventListener('input', (e) => {
+  state.oscSpringK = Number(e.target.value);
+  state.oscInteracted = true;
+  document.getElementById('osc-k-val').textContent = `${Math.round(state.oscSpringK)} N/m`;
+  rebuildOscScene();
+  syncPanel(true);
+});
+document.getElementById('osc-len').addEventListener('input', (e) => {
+  state.oscLengthM = Number(e.target.value);
+  state.oscInteracted = true;
+  document.getElementById('osc-len-val').textContent = `${state.oscLengthM.toFixed(1)} m`;
+  rebuildOscScene();
+  syncPanel(true);
+});
+document.getElementById('osc-damp').addEventListener('input', (e) => {
+  state.oscDamping = Number(e.target.value);
+  state.oscInteracted = true;
+  document.getElementById('osc-damp-val').textContent = state.oscDamping.toFixed(2);
+  rebuildOscScene();
+  syncPanel(true);
+});
+document.getElementById('osc-release').addEventListener('click', () => {
+  state.oscTimeS = 0;
+  state.oscInteracted = true;
+  rebuildOscScene();
+  syncPanel(true);
+});
+
+// Exam Trainer: 1-click 3D verification
+if (examDemo3dBtn) {
+  examDemo3dBtn.addEventListener('click', () => {
+    const questions = getExamQuestionsForModule(state.exp);
+    const levelIdx = Math.max(0, Math.min(questions.length - 1, (state.examLevel || 1) - 1));
+    const q = questions[levelIdx];
+    if (q && q.demoParams) {
+      applyModuleParams(q.moduleId, q.demoParams);
+      syncPanel(true);
+      statusLine.textContent = `Comprobación 3D aplicada (${q.levelLabelEs}): observa los valores en la escena.`;
+    }
+  });
+}
+
 // Export & Shell actions
 document.getElementById('btn-export-csv').addEventListener('click', () => {
   const samples = telemetryLog.length > 0 ? telemetryLog : [buildTelemetrySample(clock.getElapsedTime())];
@@ -3199,6 +3878,65 @@ function applyInitialShareableState() {
         swBtn.textContent = 'Interruptor: OFF';
       }
     }
+    if (moduleId === 'bio-mendel') {
+      if (params.trait && TRAIT_PRESETS[params.trait.toUpperCase()]) {
+        state.mendelTrait = params.trait.toUpperCase();
+        document.getElementById('mendel-trait').value = state.mendelTrait;
+      }
+      if (params.p1) state.mendelP1 = String(params.p1);
+      if (params.p2) state.mendelP2 = String(params.p2);
+    }
+    if (moduleId === 'chem-atomic') {
+      if (params.elem) {
+        const key = Object.keys(ELEMENT_CATALOG).find(
+          (k) => k.toLowerCase() === String(params.elem).toLowerCase(),
+        );
+        if (key) {
+          state.atomSymbol = key;
+          document.getElementById('atom-elem').value = key;
+        }
+      }
+      if (params.charge !== undefined && Number.isFinite(Number(params.charge))) {
+        state.atomCharge = clampAtomCharge(state.atomSymbol, Number(params.charge));
+        document.getElementById('atom-charge').value = String(state.atomCharge);
+      }
+      if (params.excited === '1' || params.excited === 'true') {
+        state.atomExcited = true;
+        const exBtn = document.getElementById('atom-excite');
+        exBtn.dataset.active = 'true';
+        exBtn.textContent = 'Llama / Excitación: ON';
+      }
+    }
+    if (moduleId === 'phys-energy') {
+      if (params.sys === 'spring' || params.sys === 'pendulum') {
+        state.oscSystem = params.sys;
+        document.getElementById('osc-system').value = params.sys;
+      }
+      if (params.world && OSCILLATOR_WORLDS[params.world.toUpperCase()]) {
+        state.oscWorld = params.world.toUpperCase();
+        document.getElementById('osc-world').value = state.oscWorld;
+      }
+      if (params.mass !== undefined && Number.isFinite(Number(params.mass))) {
+        state.oscMassKg = Math.max(0.5, Math.min(4.0, Number(params.mass)));
+        document.getElementById('osc-mass').value = String(state.oscMassKg);
+        document.getElementById('osc-mass-val').textContent = `${state.oscMassKg.toFixed(1)} kg`;
+      }
+      if (params.k !== undefined && Number.isFinite(Number(params.k))) {
+        state.oscSpringK = Math.max(10, Math.min(50, Number(params.k)));
+        document.getElementById('osc-k').value = String(state.oscSpringK);
+        document.getElementById('osc-k-val').textContent = `${Math.round(state.oscSpringK)} N/m`;
+      }
+      if (params.len !== undefined && Number.isFinite(Number(params.len))) {
+        state.oscLengthM = Math.max(0.6, Math.min(2.6, Number(params.len)));
+        document.getElementById('osc-len').value = String(state.oscLengthM);
+        document.getElementById('osc-len-val').textContent = `${state.oscLengthM.toFixed(1)} m`;
+      }
+      if (params.damp !== undefined && Number.isFinite(Number(params.damp))) {
+        state.oscDamping = Math.max(0, Math.min(0.2, Number(params.damp)));
+        document.getElementById('osc-damp').value = String(state.oscDamping);
+        document.getElementById('osc-damp-val').textContent = state.oscDamping.toFixed(2);
+      }
+    }
     if (params.prog !== undefined && Number.isFinite(Number(params.prog))) {
       state.mitosisProg = Math.max(0, Math.min(1, Number(params.prog)));
       document.getElementById('mitosis-prog').value = String(state.mitosisProg);
@@ -3334,16 +4072,20 @@ function applyInitialShareableState() {
     loadSyntheticMicroSample(state.microSeed, false);
     rebuildCellScene();
     rebuildOsmosisScene();
+    syncMendelParentSelects();
+    rebuildMendelScene();
     rebuildVsepr(state.molId);
     resetKinetics();
     rebuildPhScene();
     rebuildGasScene();
     rebuildStoichScene();
+    rebuildAtomScene();
     launchKepler();
     state.projT = computeProjectileMetrics(getProjectileState()).flightTimeS * 0.36;
     rebuildProjectileScene();
     rebuildOpticsScene();
     rebuildCircuitScene();
+    rebuildOscScene();
     setHsMode(state.hsMode, false);
     selectDiscipline(discipline, moduleId);
     if (!document.body.classList.contains('reel-mode')) {
@@ -3356,16 +4098,20 @@ function applyInitialShareableState() {
   loadSyntheticMicroSample(state.microSeed, false);
   rebuildCellScene();
   rebuildOsmosisScene();
+  syncMendelParentSelects();
+  rebuildMendelScene();
   rebuildVsepr(state.molId);
   resetKinetics();
   rebuildPhScene();
   rebuildGasScene();
   rebuildStoichScene();
+  rebuildAtomScene();
   launchKepler();
   state.projT = computeProjectileMetrics(getProjectileState()).flightTimeS * 0.36;
   rebuildProjectileScene();
   rebuildOpticsScene();
   rebuildCircuitScene();
+  rebuildOscScene();
   setHsMode(true, false);
   selectDiscipline('bio');
   if (!document.body.classList.contains('reel-mode')) {
@@ -3557,6 +4303,13 @@ function animate() {
     groups['chem-stoich'].rotation.y += dt * 0.08 * spinScale;
   } else if (state.exp === 'phys-circuits') {
     updateCircuitElectrons(groups['phys-circuits'], dt * (reducedMotion ? 0.3 : 1), getCircuitState());
+  } else if (state.exp === 'chem-atomic') {
+    updateAtomElectrons(groups['chem-atomic'], dt * (reducedMotion ? 0.3 : 1), getAtomStateParams());
+  } else if (state.exp === 'phys-energy') {
+    state.oscTimeS += dt * (reducedMotion ? 0.35 : 1);
+    const os = getOscStateParams();
+    updateOscillatorMotion(groups['phys-energy'], state.oscTimeS, os);
+    drawOscillatorEnergyPlot(plotCtx, plotCanvas.width, plotCanvas.height, os, state.oscTimeS);
   }
 
   if (telemetryLastSampleT < 0 || t - telemetryLastSampleT >= 0.25) {

@@ -1,6 +1,7 @@
 /**
- * @fileoverview Tutor unificado de libro de texto para los 15 modulos de open-science-3d-lab.
- * Combina detectores de errores conceptuales (trampas de examen) y problemas resueltos paso a paso.
+ * @fileoverview Tutor unificado de libro de texto para los 18 modulos de open-science-3d-lab.
+ * Combina detectores de errores conceptuales (trampas de examen), problemas resueltos paso a paso
+ * y entrenador de examen en 3 niveles.
  * ES module puro, 0 dependencias externas y sin rayas largas.
  */
 
@@ -11,11 +12,12 @@ import { buildWorkedProblem } from './worked_problems.mjs';
 import { getBookCasesForModule } from './book_cases.mjs';
 import { getHomeLabExperiment } from './home_labs.mjs';
 import { getConceptBridge, getGlossaryForModule } from './concept_bridges.mjs';
+import { getExamQuestionsForModule } from './exam_trainer.mjs';
 
 /**
  * Obtiene la trampa conceptual activa, problema resuelto paso a paso,
- * casos reales 1-clic, experimento casero seguro, puente interdisciplinario
- * y glosario para cualquiera de los 15 modulos (bio-*, chem-*, phys-*).
+ * casos reales 1-clic, experimento casero seguro, puente interdisciplinario,
+ * glosario y preguntas del entrenador de examen para cualquiera de los 18 modulos (bio-*, chem-*, phys-*).
  *
  * @param {string} moduleId
  * @param {Record<string, unknown>} [liveState={}]
@@ -26,7 +28,8 @@ import { getConceptBridge, getGlossaryForModule } from './concept_bridges.mjs';
  *   cases: readonly object[],
  *   homeLab: object | null,
  *   bridge: object | null,
- *   glossary: Array<object>
+ *   glossary: Array<object>,
+ *   examQuestions: readonly object[]
  * }}
  */
 export function getTextbookTutorInsight(moduleId, liveState = {}) {
@@ -47,6 +50,7 @@ export function getTextbookTutorInsight(moduleId, liveState = {}) {
   const homeLab = getHomeLabExperiment(id);
   const bridge = getConceptBridge(id);
   const glossary = getGlossaryForModule(id);
+  const examQuestions = getExamQuestionsForModule(id);
 
   return {
     moduleId: id,
@@ -56,5 +60,6 @@ export function getTextbookTutorInsight(moduleId, liveState = {}) {
     homeLab,
     bridge,
     glossary,
+    examQuestions,
   };
 }

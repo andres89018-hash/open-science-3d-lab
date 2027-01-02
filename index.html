@@ -3,14 +3,14 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Open Science 3D Lab v5.1: Biología, Química y Física</title>
+    <title>Open Science 3D Lab v6.0: Biología, Química y Física</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./styles.css?v=5.1.1" />
+    <link rel="stylesheet" href="./styles.css?v=6.0.1" />
     <script type="importmap">
       {
         "imports": {
@@ -50,7 +50,7 @@
               >
                 Modo Bachillerato
               </button>
-              <span id="mission-progress-pill" class="telemetry-pill mission-pill" aria-live="polite">Misiones 0/15</span>
+              <span id="mission-progress-pill" class="telemetry-pill mission-pill" aria-live="polite">Misiones 0/18</span>
               <span id="hud-telemetry" class="telemetry-pill advanced-only">GFP · 24 nt</span>
               <button id="btn-lab-sheet" class="btn btn-quiet" type="button" aria-label="Descargar Ficha Lab en Markdown">
                 <span>Ficha Lab</span>
@@ -101,7 +101,7 @@
           <canvas id="live-plot" width="236" height="82"></canvas>
         </div>
 
-        <!-- Floating Controls Dock (1 group per module: 15 modules) -->
+        <!-- Floating Controls Dock (1 group per module: 18 modules) -->
         <nav class="controls-dock" aria-label="Controles del experimento activo">
           <div id="ctrl-bio-dna" class="ctrl-group">
             <select id="dna-gene" class="select-ctrl" aria-label="Seleccionar gen">
@@ -170,6 +170,17 @@
               <input id="osm-conc" type="range" min="0.02" max="0.45" step="0.01" value="0.15" />
               <output id="osm-conc-val">0.15 M</output>
             </label>
+          </div>
+
+          <div id="ctrl-bio-mendel" class="ctrl-group hidden">
+            <select id="mendel-trait" class="select-ctrl" aria-label="Sistema genético">
+              <option value="GUISANTE_COLOR" selected>Guisante (Dominante)</option>
+              <option value="FLOR_INCOMPLETA">Flor (Incompleta)</option>
+              <option value="SANGRE_ABO">Sangre ABO</option>
+              <option value="DALTONISMO_X">Daltonismo (X)</option>
+            </select>
+            <select id="mendel-p1" class="select-ctrl" aria-label="Progenitor 1"></select>
+            <select id="mendel-p2" class="select-ctrl" aria-label="Progenitor 2"></select>
           </div>
 
           <div id="ctrl-chem-vsepr" class="ctrl-group hidden">
@@ -258,6 +269,28 @@
             </label>
           </div>
 
+          <div id="ctrl-chem-atomic" class="ctrl-group hidden">
+            <select id="atom-elem" class="select-ctrl" aria-label="Elemento químico">
+              <option value="H">H · Hidrógeno (Z=1)</option>
+              <option value="He">He · Helio (Z=2)</option>
+              <option value="Li">Li · Litio (Z=3)</option>
+              <option value="C">C · Carbono (Z=6)</option>
+              <option value="N">N · Nitrógeno (Z=7)</option>
+              <option value="O">O · Oxígeno (Z=8)</option>
+              <option value="Na" selected>Na · Sodio (Z=11)</option>
+              <option value="Cl">Cl · Cloro (Z=17)</option>
+              <option value="Ca">Ca · Calcio (Z=20)</option>
+              <option value="Cu">Cu · Cobre (Z=29)</option>
+            </select>
+            <select id="atom-charge" class="select-ctrl" aria-label="Carga iónica">
+              <option value="-1">-1 Anión</option>
+              <option value="0" selected>0 Neutro</option>
+              <option value="1">+1 Catión</option>
+              <option value="2">+2 Catión 2+</option>
+            </select>
+            <button id="atom-excite" class="btn btn-warn" data-active="false" type="button">Llama / Excitación: OFF</button>
+          </div>
+
           <div id="ctrl-phys-waves" class="ctrl-group hidden">
             <label class="slider-ctrl" for="phys-freq"><span>f</span><input id="phys-freq" type="range" min="0.8" max="2.8" step="0.1" value="1.6" /><output id="phys-freq-val">1.6 Hz</output></label>
             <label class="slider-ctrl" for="phys-amp"><span>A</span><input id="phys-amp" type="range" min="0.3" max="1.5" step="0.05" value="0.95" /><output id="phys-amp-val">0.95</output></label>
@@ -338,6 +371,40 @@
             </label>
             <button id="circ-switch" class="btn btn-accent" data-active="true" type="button">Interruptor: ON</button>
           </div>
+
+          <div id="ctrl-phys-energy" class="ctrl-group hidden">
+            <select id="osc-system" class="select-ctrl" aria-label="Sistema oscilante">
+              <option value="spring" selected>Resorte Hooke</option>
+              <option value="pendulum">Péndulo Simple</option>
+            </select>
+            <select id="osc-world" class="select-ctrl" aria-label="Gravedad planetaria">
+              <option value="TIERRA" selected>Tierra 9.81</option>
+              <option value="LUNA">Luna 1.62</option>
+              <option value="MARTE">Marte 3.72</option>
+              <option value="JUPITER">Júpiter 24.79</option>
+            </select>
+            <label class="slider-ctrl" for="osc-mass">
+              <span>m</span>
+              <input id="osc-mass" type="range" min="0.5" max="4.0" step="0.5" value="1.0" />
+              <output id="osc-mass-val">1.0 kg</output>
+            </label>
+            <label id="osc-k-wrap" class="slider-ctrl" for="osc-k">
+              <span>k</span>
+              <input id="osc-k" type="range" min="10" max="50" step="1" value="25" />
+              <output id="osc-k-val">25 N/m</output>
+            </label>
+            <label id="osc-len-wrap" class="slider-ctrl hidden" for="osc-len">
+              <span>L</span>
+              <input id="osc-len" type="range" min="0.6" max="2.6" step="0.1" value="1.5" />
+              <output id="osc-len-val">1.5 m</output>
+            </label>
+            <label class="slider-ctrl" for="osc-damp">
+              <span>ζ</span>
+              <input id="osc-damp" type="range" min="0" max="0.20" step="0.02" value="0" />
+              <output id="osc-damp-val">0.00</output>
+            </label>
+            <button id="osc-release" class="btn btn-solid" type="button">Soltar (t=0)</button>
+          </div>
         </nav>
       </main>
 
@@ -361,7 +428,7 @@
           <p id="mission-goal" class="mission-copy"></p>
           <p id="mission-hint" class="mission-hint"></p>
           <div class="mission-meta">
-            <span id="mission-streak" class="mono">Racha: 0/15</span>
+            <span id="mission-streak" class="mono">Racha: 0/18</span>
             <input
               id="student-name"
               class="name-input"
@@ -406,6 +473,18 @@
               <p id="worked-answer" class="worked-answer mono"></p>
             </div>
           </details>
+        </section>
+
+        <section id="exam-trainer-section" class="panel-section exam-box hs-collapsible" aria-label="Entrenador de examen en 3 niveles">
+          <div class="mission-head">
+            <h3>Entrenador de Examen</h3>
+            <span id="exam-mastery-badge" class="status-badge" data-done="false">Dominio 0/54</span>
+          </div>
+          <div id="exam-level-tabs" class="exam-level-tabs" role="tablist" aria-label="Nivel del reto de examen"></div>
+          <p id="exam-prompt" class="quiz-q"></p>
+          <div id="exam-options" class="quiz-options"></div>
+          <p id="exam-feedback" class="quiz-feedback"></p>
+          <button id="exam-demo-3d" class="btn btn-accent bridge-jump-btn" type="button">Comprobar este caso en 3D</button>
         </section>
 
         <section id="concept-bridge-section" class="panel-section bridge-box hs-collapsible" aria-label="Puente interdisciplinario y glosario">
@@ -456,6 +535,6 @@
       </aside>
     </div>
 
-    <script type="module" src="./src/app.mjs?v=5.1.1"></script>
+    <script type="module" src="./src/app.mjs?v=6.0.1"></script>
   </body>
 </html>

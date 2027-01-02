@@ -1,6 +1,6 @@
-# Banco de 30 Problemas Interactivos de Ciencia (Bachillerato)
+# Banco de 36 Problemas Interactivos de Ciencia (Bachillerato)
 
-Cuaderno de práctica con **30 problemas cotidianos resueltos paso a paso** (2 por cada uno de los **15 módulos 3D**: `1A..1E`, `2A..2E`, `3A..3E`), inspirados en *OpenStax* (Biología, Química y Física Universitaria) y *The Feynman Lectures on Physics*.
+Cuaderno de práctica con **36 problemas cotidianos resueltos paso a paso** (2 por cada uno de los **18 módulos 3D**: `1A..1F`, `2A..2F`, `3A..3F`), inspirados en *OpenStax* (Biología, Química y Física Universitaria) y *The Feynman Lectures on Physics*.
 
 Cada ejercicio incluye:
 1. **Enunciado cotidiano (nivel Bachillerato).**
@@ -12,7 +12,7 @@ Cada ejercicio incluye:
 
 ---
 
-## Parte I. Biología (`1A` a `1E`)
+## Parte I. Biología (`1A` a `1F`)
 
 ### Módulo `1A` · ADN y ARNm (`bio-dna`)
 
@@ -155,7 +155,35 @@ Cada ejercicio incluye:
 
 ---
 
-## Parte II. Química (`2A` a `2E`)
+### Módulo `1F` · Genética de Mendel y Grupos ABO (`bio-mendel`)
+
+#### Problema 31. Cruce de guisantes heterocigotos (`Aa x Aa`) y proporción `3:1`
+- **Enunciado:** En una práctica de genética escolar cruzas dos plantas de guisante heterocigotas de semilla amarilla (`Aa x Aa`, donde `A` = amarillo dominante y `a` = verde recesivo) y obtienes `200` semillas. ¿Cuál es la probabilidad de obtener semillas verdes (`aa`) y cuántas semillas amarillas y verdes se esperan?
+- **Enlace directo al experimento:** [`?module=bio-mendel&trait=GUISANTE_COLOR&p1=Aa&p2=Aa`](../?module=bio-mendel&trait=GUISANTE_COLOR&p1=Aa&p2=Aa)
+- **Referencia:** *OpenStax Biology 2e*, Cap. 12 (Primera ley de Mendel y cuadro de Punnett).
+- **Solución paso a paso:**
+  1. **Datos:** Progenitores `Aa` y `Aa`; total `N = 200` semillas.
+  2. **Fórmula:** Cuadro de Punnett 2x2: genotipos `1 AA : 2 Aa : 1 aa`, con `P(aa) = 1/4 = 25%` y proporción fenotípica `3:1`.
+  3. **Sustitución:** Semillas amarillas (`AA` o `Aa`) = `(3/4) * 200 = 150`. Semillas verdes (`aa`) = `(1/4) * 200 = 50`.
+  4. **Interpretación:** Aunque ambos padres muestran el rasgo dominante amarillo, portan el alelo recesivo `a` y 1 de cada 4 descendientes expresa el fenotipo verde.
+- **Respuesta verificada:** `P(aa) = 1/4 = 25%`; se esperan `150` semillas amarillas y `50` semillas verdes (proporción `3:1`).
+- **Trampa típica de examen:** Pensar que si ya nacieron 3 descendientes dominantes, el cuarto *obligatoriamente* será recesivo. Cada evento reproductivo es independiente y conserva siempre `P(aa) = 25%`.
+
+#### Problema 32. Banco de sangre y herencia de Grupos ABO (`IAi x IBi`)
+- **Enunciado:** Una madre con sangre tipo A heterocigota (`IAi`) y un padre con sangre tipo B heterocigoto (`IBi`) esperan un hijo. Usa el cuadro de Punnett para determinar los genotipos y fenotipos posibles del bebé y la probabilidad de que sea Grupo O (`ii`, donante universal de glóbulos rojos).
+- **Enlace directo al experimento:** [`?module=bio-mendel&trait=SANGRE_ABO&p1=IAi&p2=IBi`](../?module=bio-mendel&trait=SANGRE_ABO&p1=IAi&p2=IBi)
+- **Referencia:** *OpenStax Biology 2e*, Cap. 12 (Codominancia y alelos múltiples ABO).
+- **Solución paso a paso:**
+  1. **Datos:** Madre `IAi` (gametos `IA`, `i`), padre `IBi` (gametos `IB`, `i`). `IA` e `IB` son codominantes y ambos dominan sobre `i`.
+  2. **Fórmula:** Cruce de gametos en cuadro de Punnett 2x2 con 4 casillas equiprobables (`25%` cada una).
+  3. **Sustitución:** Resultados: `IAIB` (Grupo AB, `25%`), `IAi` (Grupo A, `25%`), `IBi` (Grupo B, `25%`) e `ii` (Grupo O, `25%`).
+  4. **Interpretación:** Esta pareja puede tener hijos de cualquiera de los 4 grupos sanguíneos ABO en proporción `1:1:1:1`, incluido el Grupo O.
+- **Respuesta verificada:** `25%` Grupo AB (`IAIB`), `25%` Grupo A (`IAi`), `25%` Grupo B (`IBi`) y `25%` Grupo O (`ii`).
+- **Trampa típica de examen:** Creer que dos padres con sangre tipo A y tipo B nunca pueden tener un hijo tipo O, o confundir codominancia (`IAIB` expresa ambos antígenos A y B) con dominancia incompleta.
+
+---
+
+## Parte II. Química (`2A` a `2F`)
 
 ### Módulo `2A` · VSEPR y Polaridad (`chem-vsepr`)
 
@@ -316,7 +344,42 @@ Cada ejercicio incluye:
 
 ---
 
-## Parte III. Física (`3A` a `3E`)
+### Módulo `2F` · Átomo Cuántico y Prueba a la Llama (`chem-atomic`)
+
+#### Problema 33. Luz amarilla del sodio en prueba a la llama y alumbrado público
+- **Enunciado:** Al acercar una pizca de sal (`NaCl`) al mechero del laboratorio, la llama se tiñe de amarillo brillante por la emisión característica del sodio a `λ = 589 nm` (`5.89 × 10^-7 m`). Calcula la frecuencia `f` y la energía `E` de cada fotón emitido en Joules (`J`) y en electrón-voltios (`eV`).
+- **Enlace directo al experimento:** [`?module=chem-atomic&elem=Na&excited=1&charge=0`](../?module=chem-atomic&elem=Na&excited=1&charge=0)
+- **Referencia:** *OpenStax Chemistry 2e*, Cap. 6 (Energía cuantizada, Bohr y espectros de emisión).
+- **Solución paso a paso:**
+  1. **Datos:** `λ = 5.89 × 10^-7 m`, `c = 3.00 × 10^8 m/s`, `h = 6.626 × 10^-34 J·s`, `1 eV = 1.602 × 10^-19 J`.
+  2. **Fórmula:** `f = c / λ` y `E = h · f = (h · c) / λ`.
+  3. **Sustitución:**
+     - `f = (3.00 × 10^8 m/s) / (5.89 × 10^-7 m) = 5.09 × 10^14 Hz`.
+     - `E = 6.626 × 10^-34 J·s * 5.093 × 10^14 Hz = 3.38 × 10^-19 J`.
+     - En `eV`: `E = (3.38 × 10^-19 J) / (1.602 × 10^-19 J/eV) = 2.11 eV`.
+  4. **Interpretación:** Cada átomo de sodio excitado emite exactamente ese paquete de energía (`2.11 eV`) al caer su electrón de un nivel superior a uno inferior, formando una línea espectral amarilla única.
+- **Respuesta verificada (SI):** `f = 5.09 × 10^14 Hz`, `E = 3.38 × 10^-19 J` (`2.11 eV`).
+- **Trampa típica de examen:** Pensar que una mayor longitud de onda `λ` implica mayor energía del fotón. Como `E = h·c / λ`, la energía es *inversamente* proporcional a `λ`: la luz azul/violeta es más energética que la roja.
+
+#### Problema 34. Isótopo `23-Na`, formación del catión `Na+` y configuración por capas
+- **Enunciado:** El isótopo natural del sodio (`23-Na`) tiene número atómico `Z = 11` y número másico `A = 23`. Cuando forma el catión `Na+` al disolverse en agua, determina su número de protones, neutrones y electrones, así como su distribución electrónica por capas (`K, L, M`).
+- **Enlace directo al experimento:** [`?module=chem-atomic&elem=Na&excited=0&charge=1`](../?module=chem-atomic&elem=Na&excited=0&charge=1)
+- **Referencia:** *OpenStax Chemistry 2e*, Cap. 2 y Cap. 6 (Estructura atómica y configuración electrónica).
+- **Solución paso a paso:**
+  1. **Datos:** `Z = 11`, `A = 23`, carga iónica `q = +1`.
+  2. **Fórmula:** `Protones = Z`, `Neutrones = A - Z`, `Electrones = Z - q`. Capacidad máxima por capa: `2n²` (`K = 2`, `L = 8`, `M = 18`).
+  3. **Sustitución:**
+     - `Protones = 11` (nunca cambian al ionizarse).
+     - `Neutrones = 23 - 11 = 12`.
+     - `Electrones = 11 - 1 = 10`.
+     - Capas: el `Na` neutro tiene `2, 8, 1` (`1s² 2s² 2p⁶ 3s¹`); al perder su electrón de valencia, `Na+` queda con `2, 8` (`1s² 2s² 2p⁶`, configuración estable de gas noble Neón).
+  4. **Interpretación:** Al perder la capa `M` completa, el catión `Na+` se vuelve más pequeño y químicamente estable.
+- **Respuesta verificada:** `11` protones, `12` neutrones y `10` electrones; capas de `Na+`: `K = 2, L = 8`.
+- **Trampa típica de examen:** Sumar un electrón cuando el ion tiene carga `+1`, o creer que formar un ion cambia los protones del núcleo. Carga positiva (`+1`) significa que *perdió* 1 electrón negativo.
+
+---
+
+## Parte III. Física (`3A` a `3F`)
 
 ### Módulo `3A` · Ondas 3D e Interferencia (`phys-waves`)
 
@@ -468,3 +531,38 @@ Cada ejercicio incluye:
   4. **Interpretación:** En serie el bombillo de mayor resistencia (`R2`) recibe la mayor caída de voltaje y brilla más, mientras la corriente no se "gasta" al pasar de uno a otro.
 - **Respuesta verificada (SI):** `R_eq = 24.0 Ω`, `I = 0.50 A`, `V1 = 3.0 V`, `V2 = 6.0 V`, `V3 = 3.0 V`, `P = 6.0 W`.
 - **Trampa típica de examen:** Creer que la corriente se consume dentro del primer bombillo o que todos los bombillos en serie reciben los `12 V` completos. La corriente es idéntica en toda la malla y el voltaje se reparte.
+
+---
+
+### Módulo `3F` · Osciladores de Hooke y Energía Mecánica (`phys-energy`)
+
+#### Problema 35. Resorte de amortiguador sin fricción: Hooke, periodo y rapidez máxima
+- **Enunciado:** Un bloque de `m = 2.00 kg` unido a un resorte ideal horizontal (`k = 80.0 N/m`, sin rozamiento) se comprime `x = 0.50 m` respecto al equilibrio y se suelta desde el reposo. Calcula la fuerza restauradora máxima, la energía mecánica total `Emec`, el periodo `T_resorte` y la rapidez máxima `v_max` al pasar por el centro (`x = 0`).
+- **Enlace directo al experimento:** [`?module=phys-energy&sys=spring&mass=2.0&k=80&len=1.0&damp=0&world=TIERRA`](../?module=phys-energy&sys=spring&mass=2.0&k=80&len=1.0&damp=0&world=TIERRA)
+- **Referencia:** *OpenStax University Physics Vol. 1*, Cap. 8 y Cap. 15 (Energía potencial elástica y MAS).
+- **Solución paso a paso:**
+  1. **Datos:** `m = 2.00 kg`, `k = 80.0 N/m`, amplitud `A = 0.50 m`, amortiguamiento `0`.
+  2. **Fórmula:** `F = -k · x`, `Emec = Ep + Ec = (1/2) · k · A²`, `T_resorte = 2 · π · sqrt(m / k)` y en el centro `(1/2) · m · v_max² = Emec`.
+  3. **Sustitución:**
+     - `|F_max| = 80.0 * 0.50 = 40.0 N` (hacia el equilibrio).
+     - `Emec = 0.5 * 80.0 * (0.50)² = 10.0 J`.
+     - `T_resorte = 2 * π * sqrt(2.00 / 80.0) = 2 * π * sqrt(0.0250) = 0.993 s`.
+     - `v_max = sqrt((2 * 10.0) / 2.00) = sqrt(10.0) = 3.16 m/s`.
+  4. **Interpretación:** Sin fricción, los `10.0 J` se transforman continuamente de energía potencial elástica en los extremos a energía cinética pura en el equilibrio.
+- **Respuesta verificada (SI):** `|F_max| = 40.0 N`, `Emec = 10.0 J`, `T_resorte = 0.993 s`, `v_max = 3.16 m/s`.
+- **Trampa típica de examen:** Afirmar que en el extremo (`x = +A`) tanto la velocidad como la aceleración valen cero. En el extremo solo `v = 0`; la fuerza restauradora `-kA` y la aceleración son **máximas** hacia el centro.
+
+#### Problema 36. Reloj de péndulo llevado de la Tierra a la Luna
+- **Enunciado:** Un péndulo simple de longitud `L = 1.20 m` (como un columpio corto) oscila con amplitud pequeña primero en la Tierra (`g_T = 9.81 m/s²`) y luego en una base lunar (`g_L = 1.62 m/s²`). Calcula su periodo `T_péndulo` en ambos mundos y cuántas veces más lento oscila en la Luna.
+- **Enlace directo al experimento:** [`?module=phys-energy&sys=pendulum&mass=1.5&k=40&len=1.2&damp=0&world=LUNA`](../?module=phys-energy&sys=pendulum&mass=1.5&k=40&len=1.2&damp=0&world=LUNA)
+- **Referencia:** *OpenStax University Physics Vol. 1*, Cap. 15 (Péndulo simple).
+- **Solución paso a paso:**
+  1. **Datos:** `L = 1.20 m`, `g_T = 9.81 m/s²`, `g_L = 1.62 m/s²`.
+  2. **Fórmula:** `T_péndulo = 2 · π · sqrt(L / g)`.
+  3. **Sustitución:**
+     - Tierra: `T_Tierra = 2 * π * sqrt(1.20 / 9.81) = 2 * π * 0.3497 = 2.20 s`.
+     - Luna: `T_Luna = 2 * π * sqrt(1.20 / 1.62) = 2 * π * 0.8607 = 5.41 s`.
+     - Razón: `T_Luna / T_Tierra = sqrt(9.81 / 1.62) = 2.46`.
+  4. **Interpretación:** Como la gravedad lunar es seis veces menor, la fuerza restauradora es más débil y cada vaivén tarda `2.46` veces más, sin importar la masa colgada.
+- **Respuesta verificada (SI):** `T_Tierra = 2.20 s`, `T_Luna = 5.41 s` (`2.46` veces más lento en la Luna).
+- **Trampa típica de examen:** Creer que duplicar la masa del péndulo cambia su periodo `T_péndulo`, o pensar que en la Luna oscila más rápido porque "pesa menos". La masa se cancela en la ecuación del péndulo simple.

@@ -1,6 +1,6 @@
 /**
  * @fileoverview Detectores de errores conceptuales (trampas de examen de Bachillerato)
- * para los 5 modulos de Biologia de open-science-3d-lab.
+ * para los 6 modulos de Biologia de open-science-3d-lab.
  * ES module puro, 0 dependencias externas y predicados deterministicos sobre liveState.
  */
 
@@ -163,13 +163,40 @@ export const BIO_MISCONCEPTIONS = deepFreeze({
       triggerHintEs: 'Iguala la tonicidad dentro y fuera de la celula.',
     },
   ],
+
+  'bio-mendel': [
+    {
+      id: 'mendel-gamblers-fallacy',
+      mythEs: 'Si una pareja heterocigota (Aa x Aa) ya tuvo 3 hijos con fenotipo dominante (AA o Aa), el 4.º hijo tiene que ser recesivo (aa).',
+      truthEs:
+        'Cada fecundacion es un evento independiente (falacia del jugador). Aunque los 3 hijos previos hayan sido dominantes, el 4.º hijo mantiene exactamente 1/4 (25%) de probabilidad de heredar aa.',
+      bookSourceEs: 'OpenStax Concepts of Biology, Cap. 8 (Patterns of Inheritance)',
+      triggerHintEs: 'Ejecuta un cruce monohibrido Aa x Aa y observa la probabilidad independiente de cada nacimiento.',
+    },
+    {
+      id: 'mendel-abo-codominance-and-o-child',
+      mythEs: 'El grupo sanguineo AB es dominancia incompleta, y padres de sangre A y B nunca pueden tener un hijo tipo O.',
+      truthEs:
+        'IA e IB son codominantes: el genotipo IAIB expresa ambos antigenos A y B a la vez en el eritrocito. Ademas, padres heterocigotos IAi x IBi tienen un 25% (1/4) de probabilidad de tener un hijo ii (grupo O).',
+      bookSourceEs: 'OpenStax Concepts of Biology, Cap. 8 (Extensions of the Laws of Inheritance)',
+      triggerHintEs: 'Selecciona el rasgo SANGRE_ABO y cruza progenitores IAi x IBi.',
+    },
+    {
+      id: 'mendel-x-linked-father-to-son',
+      mythEs: 'Un padre varon daltonico (XdY) le hereda el daltonismo a su hijo varon.',
+      truthEs:
+        'Falso: al hijo varon el padre siempre le entrega el cromosoma Y, nunca su cromosoma Xd. El hijo varon hereda su unico cromosoma X exclusivamente de la madre.',
+      bookSourceEs: 'OpenStax Concepts of Biology, Cap. 8 (X-Linked Traits)',
+      triggerHintEs: 'Selecciona el rasgo DALTONISMO_X y rastrea la transmision de los cromosomas X e Y.',
+    },
+  ],
 });
 
 /**
  * Devuelve la trampa conceptual activa segun el estado en vivo del simulador,
  * o la trampa principal del modulo si no se activa un caso borde especifico.
  *
- * @param {string} moduleId ID del modulo ('bio-dna' | 'bio-neuron' | 'bio-microscopy' | 'bio-cell' | 'bio-osmosis')
+ * @param {string} moduleId ID del modulo ('bio-dna' | 'bio-neuron' | 'bio-microscopy' | 'bio-cell' | 'bio-osmosis' | 'bio-mendel')
  * @param {Record<string, any>} [liveState={}] Telemetria o estado actual del modulo
  * @returns {{ id: string, mythEs: string, truthEs: string, bookSourceEs: string } | null}
  */
@@ -281,6 +308,17 @@ export function detectBioMisconception(moduleId, liveState = {}) {
       return toAlert(byId('osmosis-isotonic-no-movement'));
     }
     return toAlert(byId('osmosis-direction-random-or-solute'));
+  }
+
+  if (moduleId === 'bio-mendel') {
+    const traitId = String(state.traitId ?? '').trim().toUpperCase();
+    if (traitId === 'DALTONISMO_X') {
+      return toAlert(byId('mendel-x-linked-father-to-son'));
+    }
+    if (traitId === 'SANGRE_ABO') {
+      return toAlert(byId('mendel-abo-codominance-and-o-child'));
+    }
+    return toAlert(byId('mendel-gamblers-fallacy'));
   }
 
   return toAlert(traps[0]);

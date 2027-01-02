@@ -1,6 +1,6 @@
 /**
  * @fileoverview Puentes conceptuales interdisciplinarios (Biologia + Quimica + Fisica)
- * y glosario cientifico conectado para los 15 modulos de open-science-3d-lab.
+ * y glosario cientifico conectado para los 18 modulos de open-science-3d-lab.
  * ES module puro, 0 dependencias externas y sin rayas largas.
  */
 
@@ -23,7 +23,7 @@ function normalizeSearchText(text) {
 }
 
 /**
- * Puentes conceptuales que conectan cada uno de los 15 modulos con un modulo
+ * Puentes conceptuales que conectan cada uno de los 18 modulos con un modulo
  * de otra disciplina cientifica (bio != chem != phys).
  */
 export const CONCEPT_BRIDGES = deepFreeze({
@@ -162,11 +162,38 @@ export const CONCEPT_BRIDGES = deepFreeze({
       'En un axon biologico la corriente ionica cumple I = Delta V / R igual que en un circuito de laboratorio, aunque los portadores de carga son iones Na+ y K+ en lugar de electrones en cobre. Reducir la resistencia axial o aislar la membrana acelera la transmision de informacion.',
     bookSourceEs: 'OpenStax University Physics Vol. 2 + OpenStax Anatomy & Physiology 2e',
   },
+  'bio-mendel': {
+    moduleId: 'bio-mendel',
+    connectedModuleId: 'chem-atomic',
+    connectedLabelEs: '2F Atomo y Orbitales',
+    bridgeTitleEs: 'Los grupos sanguineos ABO nacen de la estructura quimica que ensambla cada enzima',
+    bridgeInsightEs:
+      'Cada alelo IA o IB codifica una enzima glucosiltransferasa con una configuracion electronica y espacial distinta en su sitio activo, capaz de unir azucares especificos (antigenos A o B) sobre la membrana de los globulos rojos. El alelo recesivo i produce una enzima inactiva y deja la membrana sin esos antigenos quimicos.',
+    bookSourceEs: 'OpenStax Biology 2e + OpenStax Chemistry: Atoms First 2e',
+  },
+  'chem-atomic': {
+    moduleId: 'chem-atomic',
+    connectedModuleId: 'bio-microscopy',
+    connectedLabelEs: '1C Microscopia 100x',
+    bridgeTitleEs: 'Los mismos saltos cuanticos de los fuegos artificiales iluminan celulas con GFP y DAPI',
+    bridgeInsightEs:
+      'Cuando un electron absorbe energia y regresa a un nivel inferior emite un foton de longitud de onda exacta, tanto en la llama verde del cobre o amarilla del sodio como en los fluoroforos GFP y DAPI usados en microscopia de fluorescencia. Esa emision cuantica permite distinguir organulos vivos con precision nanometrica.',
+    bookSourceEs: 'OpenStax Chemistry 2e + OpenStax Biology 2e',
+  },
+  'phys-energy': {
+    moduleId: 'phys-energy',
+    connectedModuleId: 'chem-vsepr',
+    connectedLabelEs: '2A Geometria VSEPR',
+    bridgeTitleEs: 'Cada enlace covalente vibra como un resorte microscopico de Hooke',
+    bridgeInsightEs:
+      'Entre dos atomos enlazados la energia potencial cerca del equilibrio se comporta como un resorte armonico (E_vib), cuya amplitud crece al aumentar la temperatura en Kelvin. Cuando la frecuencia de esa vibracion coincide con la radiacion infrarroja, moleculas como el CO2 absorben energia y calientan la atmosfera.',
+    bookSourceEs: 'OpenStax University Physics Vol. 1 + OpenStax Chemistry 2e',
+  },
 });
 
 /**
- * Glosario cientifico congelado con 30 terminos fundamentales:
- * 10 de Biologia, 10 de Quimica y 10 de Fisica (2 exactos por cada uno de los 15 modulos).
+ * Glosario cientifico congelado con 36 terminos fundamentales:
+ * 12 de Biologia, 12 de Quimica y 12 de Fisica (2 exactos por cada uno de los 18 modulos).
  */
 export const SCIENCE_GLOSSARY = deepFreeze([
   // 1A bio-dna
@@ -467,6 +494,66 @@ export const SCIENCE_GLOSSARY = deepFreeze([
     plainDefinitionEs:
       'Tasa a la cual un componente de un circuito transfiere o disipa energia electrica por unidad de tiempo, calculada como P = V * I.',
     siUnitOrSymbol: 'W (J/s)',
+  },
+
+  // 1F bio-mendel
+  {
+    termId: 'bio-allele',
+    termEs: 'Alelo',
+    discipline: 'bio',
+    moduleId: 'bio-mendel',
+    plainDefinitionEs:
+      'Cada una de las variantes alternativas de un mismo gen que ocupan la misma posicion en cromosomas homologos y pueden producir fenotipos dominantes, recesivos o codominantes.',
+    siUnitOrSymbol: 'A / a / IA / IB / i',
+  },
+  {
+    termId: 'bio-punnett-square',
+    termEs: 'Cuadro de Punnett',
+    discipline: 'bio',
+    moduleId: 'bio-mendel',
+    plainDefinitionEs:
+      'Tabla combinatoria que cruza los gametos posibles de dos progenitores para calcular las probabilidades teoricas de cada genotipo y fenotipo en la descendencia.',
+    siUnitOrSymbol: 'proporcion (1:2:1, 3:1)',
+  },
+
+  // 2F chem-atomic
+  {
+    termId: 'chem-electron-configuration',
+    termEs: 'Configuracion electronica',
+    discipline: 'chem',
+    moduleId: 'chem-atomic',
+    plainDefinitionEs:
+      'Distribucion ordenada de los electrones de un atomo o ion en niveles y subniveles energeticos (s, p, d, f) que determina su valencia y reactividad quimica.',
+    siUnitOrSymbol: '1s2 2s2 2p6 ...',
+  },
+  {
+    termId: 'chem-quantum-transition',
+    termEs: 'Salto cuantico',
+    discipline: 'chem',
+    moduleId: 'chem-atomic',
+    plainDefinitionEs:
+      'Transicion discreta de un electron entre dos niveles de energia permitidos en un atomo, absorbiendo o emitiendo un foton con energia exacta E = h * f.',
+    siUnitOrSymbol: 'eV / nm (h*f)',
+  },
+
+  // 3F phys-energy
+  {
+    termId: 'phys-mechanical-energy',
+    termEs: 'Energia mecanica',
+    discipline: 'phys',
+    moduleId: 'phys-energy',
+    plainDefinitionEs:
+      'Suma de la energia cinetica asociada al movimiento y la energia potencial elastica o gravitatoria de un sistema; se conserva constante cuando no actuan fuerzas disipativas.',
+    siUnitOrSymbol: 'J (Em = Ek + Ep)',
+  },
+  {
+    termId: 'phys-simple-harmonic-motion',
+    termEs: 'Movimiento armonico simple',
+    discipline: 'phys',
+    moduleId: 'phys-energy',
+    plainDefinitionEs:
+      'Oscilacion periodica alrededor de una posicion de equilibrio producida por una fuerza restauradora proporcional al desplazamiento, como en un resorte ideal o pendulo de angulo pequeno.',
+    siUnitOrSymbol: 'Hz / s (T, f)',
   },
 ]);
 

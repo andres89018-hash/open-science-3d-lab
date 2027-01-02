@@ -33,9 +33,9 @@ import { buildWorkedProblem } from '../src/pedagogy/worked_problems.mjs';
 
 const EM_DASH = '\u2014';
 
-const BIO_IDS = ['bio-dna', 'bio-neuron', 'bio-microscopy', 'bio-cell', 'bio-osmosis'];
-const CHEM_IDS = ['chem-vsepr', 'chem-kinetics', 'chem-ph', 'chem-gas', 'chem-stoich'];
-const PHYS_IDS = ['phys-waves', 'phys-kepler', 'phys-projectile', 'phys-optics', 'phys-circuits'];
+const BIO_IDS = ['bio-dna', 'bio-neuron', 'bio-microscopy', 'bio-cell', 'bio-osmosis', 'bio-mendel'];
+const CHEM_IDS = ['chem-vsepr', 'chem-kinetics', 'chem-ph', 'chem-gas', 'chem-stoich', 'chem-atomic'];
+const PHYS_IDS = ['phys-waves', 'phys-kepler', 'phys-projectile', 'phys-optics', 'phys-circuits', 'phys-energy'];
 const ALL_MODULE_IDS = [...BIO_IDS, ...CHEM_IDS, ...PHYS_IDS];
 
 function assertNoEmDashDeep(value, context = 'value') {
@@ -358,49 +358,49 @@ describe('circuits_ohm.mjs (Modulo 3E)', () => {
   });
 });
 
-describe('misconceptions_bio/chem/phys.mjs (45 trampas de examen)', () => {
-  it('22. BIO_MISCONCEPTIONS tiene 5 modulos, 3 trampas cada uno (15) y 0 em-dashes', () => {
+describe('misconceptions_bio/chem/phys.mjs (54 trampas de examen)', () => {
+  it('22. BIO_MISCONCEPTIONS tiene 6 modulos, 3 trampas cada uno (18) y 0 em-dashes', () => {
     assert.deepEqual(Object.keys(BIO_MISCONCEPTIONS).sort(), [...BIO_IDS].sort());
     let count = 0;
     for (const id of BIO_IDS) {
       assert.equal(BIO_MISCONCEPTIONS[id].length, 3, `${id} debe tener 3 trampas`);
       count += BIO_MISCONCEPTIONS[id].length;
     }
-    assert.equal(count, 15);
+    assert.equal(count, 18);
     assertNoEmDashDeep(BIO_MISCONCEPTIONS, 'BIO_MISCONCEPTIONS');
   });
 
-  it('23. CHEM_MISCONCEPTIONS tiene 5 modulos, 3 trampas cada uno (15) y 0 em-dashes', () => {
+  it('23. CHEM_MISCONCEPTIONS tiene 6 modulos, 3 trampas cada uno (18) y 0 em-dashes', () => {
     assert.deepEqual(Object.keys(CHEM_MISCONCEPTIONS).sort(), [...CHEM_IDS].sort());
     let count = 0;
     for (const id of CHEM_IDS) {
       assert.equal(CHEM_MISCONCEPTIONS[id].length, 3, `${id} debe tener 3 trampas`);
       count += CHEM_MISCONCEPTIONS[id].length;
     }
-    assert.equal(count, 15);
+    assert.equal(count, 18);
     assertNoEmDashDeep(CHEM_MISCONCEPTIONS, 'CHEM_MISCONCEPTIONS');
   });
 
-  it('24. PHYS_MISCONCEPTIONS tiene 5 modulos, 3 trampas cada uno (15) y 0 em-dashes', () => {
+  it('24. PHYS_MISCONCEPTIONS tiene 6 modulos, 3 trampas cada uno (18) y 0 em-dashes', () => {
     assert.deepEqual(Object.keys(PHYS_MISCONCEPTIONS).sort(), [...PHYS_IDS].sort());
     let count = 0;
     for (const id of PHYS_IDS) {
       assert.equal(PHYS_MISCONCEPTIONS[id].length, 3, `${id} debe tener 3 trampas`);
       count += PHYS_MISCONCEPTIONS[id].length;
     }
-    assert.equal(count, 15);
+    assert.equal(count, 18);
     assertNoEmDashDeep(PHYS_MISCONCEPTIONS, 'PHYS_MISCONCEPTIONS');
   });
 
-  it('25. el catalogo total suma exactamente 45 trampas con IDs unicos y sin em-dashes', () => {
+  it('25. el catalogo total suma exactamente 54 trampas con IDs unicos y sin em-dashes', () => {
     const allTraps = [
       ...Object.values(BIO_MISCONCEPTIONS).flat(),
       ...Object.values(CHEM_MISCONCEPTIONS).flat(),
       ...Object.values(PHYS_MISCONCEPTIONS).flat(),
     ];
-    assert.equal(allTraps.length, 45);
+    assert.equal(allTraps.length, 54);
     const uniqueIds = new Set(allTraps.map((t) => t.id));
-    assert.equal(uniqueIds.size, 45);
+    assert.equal(uniqueIds.size, 54);
   });
 
   it('26. detectBioMisconception devuelve alertas validas y reacciona al estado en vivo', () => {
@@ -441,7 +441,7 @@ describe('misconceptions_bio/chem/phys.mjs (45 trampas de examen)', () => {
 });
 
 describe('worked_problems.mjs (Solucionador paso a paso)', () => {
-  it('29. los 5 modulos de Biologia generan 4 pasos no vacios y finalAnswerEs', () => {
+  it('29. los 6 modulos de Biologia generan 4 pasos no vacios y finalAnswerEs', () => {
     for (const id of BIO_IDS) {
       const wp = buildWorkedProblem(id, {});
       assert.equal(wp.moduleId, id);
@@ -454,7 +454,7 @@ describe('worked_problems.mjs (Solucionador paso a paso)', () => {
     }
   });
 
-  it('30. los 5 modulos de Quimica generan 4 pasos no vacios y finalAnswerEs', () => {
+  it('30. los 6 modulos de Quimica generan 4 pasos no vacios y finalAnswerEs', () => {
     for (const id of CHEM_IDS) {
       const wp = buildWorkedProblem(id, {});
       assert.equal(wp.moduleId, id);
@@ -466,7 +466,7 @@ describe('worked_problems.mjs (Solucionador paso a paso)', () => {
     }
   });
 
-  it('31. los 5 modulos de Fisica generan 4 pasos no vacios y finalAnswerEs', () => {
+  it('31. los 6 modulos de Fisica generan 4 pasos no vacios y finalAnswerEs', () => {
     for (const id of PHYS_IDS) {
       const wp = buildWorkedProblem(id, {});
       assert.equal(wp.moduleId, id);
@@ -478,7 +478,7 @@ describe('worked_problems.mjs (Solucionador paso a paso)', () => {
     }
   });
 
-  it('32. cero em-dashes en todos los campos de los 15 problemas resueltos', () => {
+  it('32. cero em-dashes en todos los campos de los 18 problemas resueltos', () => {
     for (const id of ALL_MODULE_IDS) {
       const wp = buildWorkedProblem(id, {});
       assertNoEmDashDeep(wp, `workedProblem(${id})`);

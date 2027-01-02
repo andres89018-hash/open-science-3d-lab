@@ -127,8 +127,8 @@ label.btn:focus-within {
   flex-shrink: 0;
 }
 .sub-btn {
-  font-size: 0.73rem;
-  padding: 4px 8px;
+  font-size: 0.72rem;
+  padding: 4px 7px;
 }
 .tab-btn:hover, .sub-btn:hover { color: var(--text); }
 .tab-btn[aria-selected='true'] { background: #f1f5f9; color: #070a0f; font-weight: 600; }
@@ -680,6 +680,38 @@ input[type='range'] { accent-color: var(--accent); width: 66px; cursor: pointer;
 .quiz-btn.correct { border-color: var(--ok); background: rgba(52, 211, 153, 0.16); }
 .quiz-btn.wrong { border-color: var(--danger); background: rgba(239, 68, 68, 0.16); }
 .quiz-feedback { margin: 8px 0 0; font-size: 0.74rem; color: var(--text-secondary); min-height: 18px; }
+
+.exam-level-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  margin-bottom: 10px;
+}
+.exam-lvl-btn {
+  border: 1px solid var(--hairline);
+  background: rgba(15, 23, 42, 0.65);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 0.7rem;
+  font-weight: 500;
+  padding: 5px 6px;
+  border-radius: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.exam-lvl-btn:hover { color: var(--text); border-color: var(--hairline-strong); }
+.exam-lvl-btn[aria-selected='true'] {
+  background: rgba(56, 189, 248, 0.22);
+  border-color: var(--accent);
+  color: #e0f2fe;
+  font-weight: 600;
+}
+.exam-lvl-btn[data-passed='true'] {
+  border-color: rgba(52, 211, 153, 0.55);
+  color: #a7f3d0;
+}
 
 body.reel-mode .app-shell { justify-content: center; align-items: center; background: #030508; }
 body.reel-mode .stage-wrap {

@@ -1,6 +1,6 @@
 /**
  * @fileoverview Generador dinamico de problemas resueltos paso a paso (4 pasos de pizarra)
- * para los 15 modulos de open-science-3d-lab (Biologia, Quimica y Fisica).
+ * para los 18 modulos de open-science-3d-lab (Biologia, Quimica y Fisica).
  * ES module puro, 0 dependencias externas, unidades SI y sin rayas largas.
  */
 
@@ -421,6 +421,220 @@ export function buildWorkedProblem(moduleId, liveState = {}) {
             : `Paso 4 (Interpretacion): En conexion ${modeLabelEs}, Req sube a ${fmt(rEq, 2)} ohm y limita la corriente entregada por la bateria.`,
         ],
         finalAnswerEs: `Req = ${fmt(rEq, 2)} ohm; I = ${fmt(currentA, 2)} A; P = ${fmt(powerW, 2)} W.`,
+      });
+    }
+
+    case 'bio-mendel': {
+      const traitId = String(s.traitId ?? 'MONOHIBRIDO').trim().toUpperCase();
+      if (traitId === 'SANGRE_ABO') {
+        const parseAbo = (raw, fallback) => {
+          const text = String(raw ?? fallback).trim();
+          const matches = text.match(/IA|IB|i/g);
+          if (matches && matches.length === 2) return matches;
+          return fallback.match(/IA|IB|i/g);
+        };
+        const p1Str = String(s.parent1 ?? 'IAi').trim() || 'IAi';
+        const p2Str = String(s.parent2 ?? 'IBi').trim() || 'IBi';
+        const g1 = parseAbo(p1Str, 'IAi');
+        const g2 = parseAbo(p2Str, 'IBi');
+        const order = { IA: 0, IB: 1, i: 2 };
+        const genoCounts = {};
+        const phenoCounts = {};
+        for (const a of g1) {
+          for (const b of g2) {
+            const pair = [a, b].sort((x, y) => order[x] - order[y]);
+            const geno = pair.join('');
+            genoCounts[geno] = (genoCounts[geno] || 0) + 1;
+            let pheno = 'O';
+            if (geno === 'IAIB') pheno = 'AB';
+            else if (geno.includes('IA')) pheno = 'A';
+            else if (geno.includes('IB')) pheno = 'B';
+            phenoCounts[pheno] = (phenoCounts[pheno] || 0) + 1;
+          }
+        }
+        const genoSummary = Object.entries(genoCounts)
+          .map(([k, v]) => `${k}: ${fmt((v / 4) * 100, 0)}%`)
+          .join(', ');
+        const phenoSummary = Object.entries(phenoCounts)
+          .map(([k, v]) => `Grupo ${k}: ${fmt((v / 4) * 100, 0)}%`)
+          .join(', ');
+        return buildResult({
+          moduleId,
+          titleEs: `Cruce genetico de grupos sanguineos ABO (${p1Str} x ${p2Str})`,
+          bookRefEs: 'OpenStax Concepts of Biology, Cap. 8 (Codominancia y alelos multiples)',
+          problemStatementEs: `En un cruce de sistema ABO entre progenitores ${p1Str} y ${p2Str}, determina las probabilidades genotipicas y fenotipicas en porcentaje de la descendencia.`,
+          stepsEs: [
+            `Paso 1 (Datos): Rasgo = ${traitId}; progenitor 1 = ${p1Str} (gametos ${g1.join(', ')}); progenitor 2 = ${p2Str} (gametos ${g2.join(', ')}).`,
+            'Paso 2 (Formula): Cuadro de Punnett 2x2 (4 resultados equiprobables de 25% cada uno). IA e IB son codominantes entre si y ambos dominan sobre i.',
+            `Paso 3 (Sustitucion): Genotipos = ${genoSummary}. Fenotipos = ${phenoSummary}.`,
+            'Paso 4 (Interpretacion): Cada nacimiento es independiente y mantiene estas probabilidades exactas; el genotipo IAIB expresa simultaneamente antigenos A y B.',
+          ],
+          finalAnswerEs: `Genotipos: ${genoSummary}. Fenotipos: ${phenoSummary}.`,
+        });
+      }
+
+      if (traitId === 'DALTONISMO_X') {
+        const parseX = (raw, fallback) => {
+          const text = String(raw ?? fallback).trim();
+          const matches = text.match(/XD|Xd|Y/g);
+          if (matches && matches.length === 2) return matches;
+          return fallback.match(/XD|Xd|Y/g);
+        };
+        const p1Str = String(s.parent1 ?? 'XDXd').trim() || 'XDXd';
+        const p2Str = String(s.parent2 ?? 'XDY').trim() || 'XDY';
+        const g1 = parseX(p1Str, 'XDXd');
+        const g2 = parseX(p2Str, 'XDY');
+        const order = { XD: 0, Xd: 1, Y: 2 };
+        const genoCounts = {};
+        let affectedCount = 0;
+        let carrierCount = 0;
+        for (const a of g1) {
+          for (const b of g2) {
+            const pair = [a, b].sort((x, y) => order[x] - order[y]);
+            const geno = pair.join('');
+            genoCounts[geno] = (genoCounts[geno] || 0) + 1;
+            if (geno === 'XdY' || geno === 'XdXd') affectedCount += 1;
+            if (geno === 'XDXd') carrierCount += 1;
+          }
+        }
+        const affectedPct = (affectedCount / 4) * 100;
+        const normalPct = 100 - affectedPct;
+        const carrierPct = (carrierCount / 4) * 100;
+        const genoSummary = Object.entries(genoCounts)
+          .map(([k, v]) => `${k}: ${fmt((v / 4) * 100, 0)}%`)
+          .join(', ');
+        return buildResult({
+          moduleId,
+          titleEs: `Herencia ligada al cromosoma X: Daltonismo (${p1Str} x ${p2Str})`,
+          bookRefEs: 'OpenStax Concepts of Biology, Cap. 8 (Herencia ligada al sexo)',
+          problemStatementEs: `Para el rasgo recesivo ligado al X (${traitId}) con cruce ${p1Str} x ${p2Str}, calcula las probabilidades genotipicas y fenotipicas en porcentaje.`,
+          stepsEs: [
+            `Paso 1 (Datos): Rasgo = ${traitId}; progenitor 1 = ${p1Str} (gametos ${g1.join(', ')}); progenitor 2 = ${p2Str} (gametos ${g2.join(', ')}).`,
+            'Paso 2 (Formula): Cuadro de Punnett 2x2 (25% por casilla). Expresan daltonismo los genotipos XdY y XdXd; XDXd es mujer portadora con vision normal.',
+            `Paso 3 (Sustitucion): Genotipos = ${genoSummary}. Fenotipos = ${fmt(affectedPct, 0)}% daltonicos, ${fmt(normalPct, 0)}% vision normal (incluye ${fmt(carrierPct, 0)}% portadoras).`,
+            'Paso 4 (Interpretacion): El padre nunca transmite el alelo Xd a sus hijos varones porque a ellos les entrega exclusivamente el cromosoma Y.',
+          ],
+          finalAnswerEs: `Genotipos: ${genoSummary}. Fenotipos: ${fmt(affectedPct, 0)}% daltonicos, ${fmt(normalPct, 0)}% vision normal.`,
+        });
+      }
+
+      const parseMono = (raw, fallback) => {
+        const clean = String(raw ?? fallback).replace(/[^A-Za-z]/g, '');
+        if (clean.length >= 2) return [clean[0], clean[1]];
+        return [fallback[0], fallback[1]];
+      };
+      const p1Str = String(s.parent1 ?? 'Aa').trim() || 'Aa';
+      const p2Str = String(s.parent2 ?? 'Aa').trim() || 'Aa';
+      const g1 = parseMono(p1Str, 'Aa');
+      const g2 = parseMono(p2Str, 'Aa');
+      const genoCounts = {};
+      let domCount = 0;
+      for (const a of g1) {
+        for (const b of g2) {
+          const isAUpper = a === a.toUpperCase() && a !== a.toLowerCase();
+          const isBUpper = b === b.toUpperCase() && b !== b.toLowerCase();
+          const geno = isAUpper || !isBUpper ? `${a}${b}` : `${b}${a}`;
+          genoCounts[geno] = (genoCounts[geno] || 0) + 1;
+          if (isAUpper || isBUpper) domCount += 1;
+        }
+      }
+      const domPct = (domCount / 4) * 100;
+      const recPct = 100 - domPct;
+      const genoSummary = Object.entries(genoCounts)
+        .map(([k, v]) => `${k}: ${fmt((v / 4) * 100, 0)}%`)
+        .join(', ');
+      return buildResult({
+        moduleId,
+        titleEs: `Cruce mendeliano monohibrido (${p1Str} x ${p2Str})`,
+        bookRefEs: 'OpenStax Concepts of Biology, Cap. 8 (Leyes de Mendel)',
+        problemStatementEs: `En un cruce mendeliano (${traitId}) entre ${p1Str} y ${p2Str}, calcula las probabilidades genotipicas y fenotipicas en porcentaje para cada descendiente.`,
+        stepsEs: [
+          `Paso 1 (Datos): Rasgo = ${traitId}; progenitor 1 = ${p1Str} (gametos ${g1.join(', ')}); progenitor 2 = ${p2Str} (gametos ${g2.join(', ')}).`,
+          'Paso 2 (Formula): Ley de segregacion en cuadro de Punnett 2x2 (4 combinaciones de 25% cada una). Basta un alelo dominante para expresar el fenotipo dominante.',
+          `Paso 3 (Sustitucion): Genotipos = ${genoSummary}. Fenotipos = ${fmt(domPct, 0)}% dominante, ${fmt(recPct, 0)}% recesivo.`,
+          `Paso 4 (Interpretacion): Cada fecundacion es un evento independiente con ${fmt(domPct, 0)}% de probabilidad dominante y ${fmt(recPct, 0)}% recesiva, sin memoria de hijos anteriores.`,
+        ],
+        finalAnswerEs: `Genotipos: ${genoSummary}. Fenotipos: ${fmt(domPct, 0)}% dominante, ${fmt(recPct, 0)}% recesivo.`,
+      });
+    }
+
+    case 'chem-atomic': {
+      const protons = Math.max(1, Math.round(numOr(s.protons ?? s.atomicNumber ?? s.z, 11)));
+      const neutrons = Math.max(0, Math.round(numOr(s.neutrons ?? s.n, 12)));
+      const hasElectrons = s.electrons !== undefined && Number.isFinite(Number(s.electrons));
+      const hasCharge = s.charge !== undefined && Number.isFinite(Number(s.charge));
+      const electrons = hasElectrons
+        ? Math.max(0, Math.round(Number(s.electrons)))
+        : Math.max(0, Math.round(protons - (hasCharge ? Number(s.charge) : 0)));
+      const charge = protons - electrons;
+      const massNumber = protons + neutrons;
+      const wavelengthNm = Math.max(50, numOr(s.wavelengthNm ?? s.lambdaNm, 589));
+      const photonEv = 1239.8 / wavelengthNm;
+      const chargeText =
+        charge === 0
+          ? '0 (atomo neutro)'
+          : charge > 0
+            ? `+${charge} (cation)`
+            : `${charge} (anion)`;
+      return buildResult({
+        moduleId,
+        titleEs: 'Estructura subatomica y energia del foton emitido (Bohr)',
+        bookRefEs: 'OpenStax Chemistry: Atoms First 2e, Cap. 2 y Cap. 3 (Atomo y Modelo de Bohr)',
+        problemStatementEs: `Una especie atomica posee ${protons} protones, ${neutrons} neutrones y ${electrons} electrones, y al relajarse emite un foton de longitud de onda ${fmt(wavelengthNm, 1)} nm. Determina su numero masico A, carga neta y la energia del foton en eV.`,
+        stepsEs: [
+          `Paso 1 (Datos): Z = ${protons} p+, N = ${neutrons} n0, e- = ${electrons}, lambda = ${fmt(wavelengthNm, 1)} nm, h*c = 1239.8 eV*nm.`,
+          'Paso 2 (Formula): A = Z + N; carga = Z - e-; energia del foton emitido E = h*c / lambda = 1239.8 / lambda(nm) [eV].',
+          `Paso 3 (Sustitucion): A = ${protons} + ${neutrons} = ${massNumber}; carga = ${protons} - ${electrons} = ${chargeText}; E = 1239.8 / ${fmt(wavelengthNm, 1)} = ${fmt(photonEv, 2)} eV.`,
+          `Paso 4 (Interpretacion): La carga neta (${chargeText}) depende solo de los electrones y nunca cambia Z; el foton de ${fmt(photonEv, 2)} eV (${fmt(wavelengthNm, 1)} nm) se emite cuando el electron cae a un nivel inferior.`,
+        ],
+        finalAnswerEs: `A = ${massNumber}; carga = ${chargeText}; E_foton = ${fmt(photonEv, 2)} eV (lambda = ${fmt(wavelengthNm, 1)} nm).`,
+      });
+    }
+
+    case 'phys-energy': {
+      const system = String(s.system ?? s.mode ?? 'spring').trim().toLowerCase();
+      const isPendulum = system === 'pendulum' || system === 'pendulo';
+      const massKg = Math.max(0.05, numOr(s.massKg ?? s.mass ?? s.m, 2.0));
+      const g = Math.max(0.5, numOr(s.gravityMs2 ?? s.g, G_ACCEL));
+
+      if (isPendulum) {
+        const lengthM = Math.max(0.1, numOr(s.lengthM ?? s.length ?? s.L, 1.0));
+        const angleDeg = Math.min(60, Math.max(1, numOr(s.angleDeg ?? s.thetaDeg ?? s.amplitudeDeg, 15)));
+        const angleRad = (angleDeg * Math.PI) / 180;
+        const periodS = 2 * Math.PI * Math.sqrt(lengthM / g);
+        const hMaxM = lengthM * (1 - Math.cos(angleRad));
+        const eTotalJ = massKg * g * hMaxM;
+        return buildResult({
+          moduleId,
+          titleEs: 'Periodo y energia mecanica total en un pendulo simple',
+          bookRefEs: 'OpenStax University Physics Vol. 1, Cap. 8 y Cap. 15 (Oscilaciones y Energia)',
+          problemStatementEs: `Un pendulo simple de masa m = ${fmt(massKg, 2)} kg y longitud L = ${fmt(lengthM, 2)} m se suelta desde un angulo de ${fmt(angleDeg, 1)}° con g = ${fmt(g, 2)} m/s². Calcula su periodo T y su energia mecanica total E_total en Joules.`,
+          stepsEs: [
+            `Paso 1 (Datos): m = ${fmt(massKg, 2)} kg, L = ${fmt(lengthM, 2)} m, theta = ${fmt(angleDeg, 1)}°, g = ${fmt(g, 2)} m/s².`,
+            'Paso 2 (Formula): T = 2*pi*sqrt(L / g); altura maxima h = L*(1 - cos(theta)); E_total = m * g * h.',
+            `Paso 3 (Sustitucion): T = 2*pi*sqrt(${fmt(lengthM, 2)} / ${fmt(g, 2)}) = ${fmt(periodS, 2)} s; h = ${fmt(hMaxM, 4)} m; E_total = ${fmt(massKg, 2)} * ${fmt(g, 2)} * ${fmt(hMaxM, 4)} = ${fmt(eTotalJ, 3)} J.`,
+            `Paso 4 (Interpretacion): El periodo T = ${fmt(periodS, 2)} s no depende de la masa m; en los extremos toda la energia (${fmt(eTotalJ, 3)} J) es potencial gravitatoria y en el punto mas bajo es cinetica.`,
+          ],
+          finalAnswerEs: `T = ${fmt(periodS, 2)} s; E_total = ${fmt(eTotalJ, 3)} J.`,
+        });
+      }
+
+      const springK = Math.max(0.5, numOr(s.springK ?? s.k, 50));
+      const ampM = Math.max(0.01, numOr(s.amplitudeM ?? s.amplitude ?? s.A, 0.2));
+      const periodS = 2 * Math.PI * Math.sqrt(massKg / springK);
+      const eTotalJ = 0.5 * springK * ampM * ampM;
+      return buildResult({
+        moduleId,
+        titleEs: 'Periodo y energia mecanica total en sistema masa-resorte',
+        bookRefEs: 'OpenStax University Physics Vol. 1, Cap. 15 (Oscilaciones y Conservacion de Energia)',
+        problemStatementEs: `Un bloque de masa m = ${fmt(massKg, 2)} kg unido a un resorte de constante k = ${fmt(springK, 1)} N/m oscila con amplitud A = ${fmt(ampM, 2)} m sin friccion. Calcula su periodo T y su energia mecanica total E_total en Joules.`,
+        stepsEs: [
+          `Paso 1 (Datos): m = ${fmt(massKg, 2)} kg, k = ${fmt(springK, 1)} N/m, A = ${fmt(ampM, 2)} m.`,
+          'Paso 2 (Formula): T = 2*pi*sqrt(m / k); E_total = (1/2) * k * A².',
+          `Paso 3 (Sustitucion): T = 2*pi*sqrt(${fmt(massKg, 2)} / ${fmt(springK, 1)}) = ${fmt(periodS, 2)} s; E_total = 0.5 * ${fmt(springK, 1)} * (${fmt(ampM, 2)})² = ${fmt(eTotalJ, 3)} J.`,
+          `Paso 4 (Interpretacion): En los extremos x = +/-${fmt(ampM, 2)} m la velocidad es cero pero la aceleracion es maxima y toda la energia (${fmt(eTotalJ, 3)} J) es potencial elastica.`,
+        ],
+        finalAnswerEs: `T = ${fmt(periodS, 2)} s; E_total = ${fmt(eTotalJ, 3)} J.`,
       });
     }
 
