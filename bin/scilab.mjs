@@ -12,6 +12,18 @@ import {
   analyzePrimer,
   parseGrayscaleMatrix,
 } from '../src/science/assays.mjs';
+import {
+  CELL_TYPES,
+  computeMitosisState,
+  getOrganellesForCell,
+} from '../src/science/cell_mitosis.mjs';
+import { computeTitrationPoint } from '../src/science/acid_base.mjs';
+import { computeIdealGasState } from '../src/science/ideal_gas.mjs';
+import {
+  GRAVITY_WORLDS,
+  computeProjectileMetrics,
+} from '../src/science/projectiles.mjs';
+import { computeSnellRefraction } from '../src/science/optics_snell.mjs';
 
 function parseArgs(argv) {
   const positionals = [];
@@ -89,6 +101,11 @@ export async function runScilabCli(argv = process.argv.slice(2)) {
         '  qpcr          --target-ctrl <v,...> --ref-ctrl <v,...> --target-treat <v,...> --ref-treat <v,...> [--json]',
         '  primer        <SEQUENCE> [--na-mm 50] [--json]',
         '  count-cells   [--input <file.pgm|file.csv> | --demo --cells 18] [--um-per-px 0.325] [--invert] [--json]',
+        '  mitosis       [--progress 0.6] [--cell animal|vegetal] [--json]',
+        '  titration     [--acid HCL|CH3COOH] [--acid-ml 25] [--acid-m 0.1] [--base-m 0.1] [--added-ml 25] [--indicator fenolftaleina] [--json]',
+        '  gas           [--moles 1] [--temp-k 300] [--vol-l 22.4] [--species N2] [--json]',
+        '  projectile    [--v0 20] [--angle 45] [--world TIERRA|LUNA|MARTE] [--target-m 28] [--json]',
+        '  snell         [--n1 1.52] [--n2 1.0003] [--angle 45] [--json]',
       ].join('\n')
     );
     return { ok: true, command: 'help' };
@@ -248,6 +265,80 @@ export async function runScilabCli(argv = process.argv.slice(2)) {
           note: 'microscopy.mjs cell counter not available',
         };
       }
+      break;
+    }
+
+    case 'mitosis': {
+      const progress = numFlag(flags, 'progress', 0.6);
+      const cellRaw = flags.cell !== undefined ? String(flags.cell) : CELL_TYPES.ANIMAL;
+      const cellType = cellRaw.trim().toLowerCase();
+      const organelles = getOrganellesForCell(cellType);
+      const state = computeMitosisState(progress);
+      result = {
+        cellType,
+        ...state,
+        organelleCount: organelles.length,
+        organelles: organelles.map((o) => ({ id: o.id, nameEs: o.nameEs })),
+      };
+      break;
+    }
+
+    case 'titration': {
+      result = computeTitrationPoint({
+        acidId: flags.acid !== undefined ? String(flags.acid) : 'HCL',
+        acidVolMl: numFlag(flags, 'acid-ml', 25),
+        acidConcM: numFlag(flags, 'acid-m', 0.1),
+        baseConcM: numFlag(flags, 'base-m', 0.1),
+        baseAddedMl: numFlag(flags, 'added-ml', 25),
+        indicatorId: flags.indicator !== undefined ? String(flags.indicator) : 'fenolftaleina',
+      });
+      break;
+    }
+
+    case 'gas': {
+      result = computeIdealGasState({
+        moles: numFlag(flags, 'moles', 1),
+        temperatureK: numFlag(flags, 'temp-k', 300),
+        volumeL: numFlag(flags, 'vol-l', 22.4),
+        gasId: flags.species !== undefined ? String(flags.species) : 'N2',
+      });
+      break;
+    }
+
+    case 'projectile': {
+      const worldKey = flags.world !== undefined ? String(flags.world).trim().toUpperCase() : 'TIERRA';
+      const world = GRAVITY_WORLDS[worldKey];
+      if (!world) {
+        throw new Error(`Unknown gravity world: ${flags.world}. Valid: ${Object.keys(GRAVITY_WORLDS).join(', ')}`);
+      }
+      const v0 = numFlag(flags, 'v0', 20);
+      const angleDeg = numFlag(flags, 'angle', 45);
+      const targetDistanceM = numFlag(flags, 'target-m', 28);
+      const metrics = computeProjectileMetrics({
+        v0,
+        angleDeg,
+        gravity: world.g,
+        targetDistanceM,
+      });
+      result = {
+        world: world.id,
+        worldNameEs: world.nameEs,
+        gravity: world.g,
+        v0,
+        angleDeg,
+        targetDistanceM,
+        ...metrics,
+      };
+      break;
+    }
+
+    case 'snell': {
+      result = computeSnellRefraction({
+        n1: numFlag(flags, 'n1', 1.52),
+        n2: numFlag(flags, 'n2', 1.0003),
+        incidentDeg: numFlag(flags, 'angle', 45),
+        laserNm: numFlag(flags, 'laser-nm', 532),
+      });
       break;
     }
 

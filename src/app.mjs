@@ -27,13 +27,42 @@ import { parseGrayscaleMatrix } from './science/assays.mjs';
 import {
   DEFAULT_WAVE_PARAMS,
   interferenceType,
+  orbitalElements3D,
   orbitalMetrics,
   specificMechanicalEnergy,
   stepKeplerOrbit,
   waveHeightAt,
   wavelengthMeters,
 } from './science/physics.mjs';
+import { CELL_TYPES, computeMitosisState } from './science/cell_mitosis.mjs';
+import { ACID_PRESETS, INDICATORS, computeTitrationPoint } from './science/acid_base.mjs';
+import { GAS_SPECIES, computeIdealGasState } from './science/ideal_gas.mjs';
 import {
+  GRAVITY_WORLDS,
+  computeProjectileMetrics,
+  sampleProjectileAt,
+} from './science/projectiles.mjs';
+import { OPTICAL_MEDIA, computeSnellRefraction } from './science/optics_snell.mjs';
+import {
+  BACHILLERATO_GUIDES,
+  evaluateMission,
+  generateStudentLabReportMarkdown,
+} from './pedagogy/bachillerato.mjs';
+import {
+  drawCellMitosisPlot,
+  drawGasIsothermPlot,
+  drawProjectileEnergyPlot,
+  drawSnellAnglesPlot,
+  drawTitrationPlot,
+  renderAcidBaseScene,
+  renderCellMitosisScene,
+  renderIdealGasScene,
+  renderProjectileScene,
+  renderSnellOpticsScene,
+  updateGasParticles,
+} from './scenes/highschool_scenes.mjs';
+import {
+  MODULE_DISCIPLINE_MAP,
   buildTelemetryFilename,
   downloadTextFile,
   formatExperimentQuery,
@@ -44,76 +73,107 @@ import {
 
 const EXPERIMENTS = {
   bio: [
-    { id: 'bio-dna', label: '1A · ADN y ARNm' },
-    { id: 'bio-neuron', label: '1B · Neurona y Sinapsis' },
-    { id: 'bio-microscopy', label: '1C · Microscopía y Bioimagen' },
+    { id: 'bio-dna', label: '1A ADN' },
+    { id: 'bio-neuron', label: '1B Neurona' },
+    { id: 'bio-microscopy', label: '1C Microscopio' },
+    { id: 'bio-cell', label: '1D Mitosis' },
   ],
   chem: [
-    { id: 'chem-vsepr', label: '2A · VSEPR y Polaridad' },
-    { id: 'chem-kinetics', label: '2B · Cinética y Catálisis' },
+    { id: 'chem-vsepr', label: '2A VSEPR' },
+    { id: 'chem-kinetics', label: '2B Cinética' },
+    { id: 'chem-ph', label: '2C pH' },
+    { id: 'chem-gas', label: '2D PV=nRT' },
   ],
   phys: [
-    { id: 'phys-waves', label: '3A · Ondas 3D' },
-    { id: 'phys-kepler', label: '3B · Órbitas de Kepler' },
+    { id: 'phys-waves', label: '3A Ondas' },
+    { id: 'phys-kepler', label: '3B Kepler' },
+    { id: 'phys-projectile', label: '3C Proyectiles' },
+    { id: 'phys-optics', label: '3D Snell' },
   ],
 };
 
-const QUIZZES = {
-  'bio-dna': {
-    q: '¿Qué base reemplaza a la Timina (T) durante la transcripción a ARNm?',
-    options: ['Uracilo (U)', 'Citosina (C)', 'Guanina (G)'],
-    correct: 0,
-    explain: 'Correcto: en el ARNm, la Timina se sustituye por Uracilo (U).',
-  },
-  'bio-neuron': {
-    q: '¿Qué ocurre con la velocidad de conducción al desmielinizar el axón?',
-    options: ['Aumenta al doble', 'Cae drásticamente (~95 a ~12 m/s)', 'Se mantiene igual'],
-    correct: 1,
-    explain: 'Correcto: sin mielina se pierde la conducción saltatoria y cae la velocidad.',
-  },
-  'bio-microscopy': {
-    q: 'Según el límite de difracción de Abbe (d = 0.61·λ / NA), ¿por qué un objetivo 100x de inmersión en aceite (NA = 1.40) resuelve detalles más finos?',
-    options: [
-      'Porque el aceite reduce la longitud de onda λ a cero',
-      'Porque aumenta la apertura numérica NA y disminuye la distancia mínima resoluble d',
-      'Porque elimina por completo la difracción de la luz',
-    ],
-    correct: 1,
-    explain: 'Correcto: al aumentar NA hasta 1.40 con aceite (n = 1.515), d = 0.61·λ / NA disminuye a ~0.22 µm.',
-  },
-  'chem-vsepr': {
-    q: '¿Por qué el H₂O tiene un ángulo de 104.5° y no 180° como el CO₂?',
-    options: ['Por dos pares solitarios en el oxígeno', 'Porque el hidrógeno es metálico', 'Por tener enlace triple'],
-    correct: 0,
-    explain: 'Correcto: los 2 pares solitarios en el O repelen los enlaces O-H.',
-  },
-  'chem-kinetics': {
-    q: '¿Cómo acelera una reacción química un catalizador o enzima?',
-    options: ['Cambia ΔH final', 'Reduce la energía de activación Ea', 'Aumenta la masa molar'],
-    correct: 1,
-    explain: 'Correcto: ofrece una ruta alternativa con menor barrera Ea.',
-  },
-  'phys-waves': {
-    q: 'Con dos fuentes coherentes en contrafase (φ = 180°), ¿qué ocurre en el punto medio?',
-    options: ['Interferencia constructiva máxima', 'Interferencia destructiva (cancelación)', 'Se duplica la frecuencia'],
-    correct: 1,
-    explain: 'Correcto: a 180° (π rad) las ondas se cancelan en el eje central.',
-  },
-  'phys-kepler': {
-    q: '¿Qué pasa si la velocidad inicial v₀ supera la velocidad de escape √(2GM/r)?',
-    options: ['Órbita circular perfecta', 'El satélite escapa (trayectoria abierta)', 'Cae al cuerpo central'],
-    correct: 1,
-    explain: 'Correcto: con energía específica ε > 0 la órbita deja de estar ligada.',
-  },
-};
+// Synchronize quiz definitions directly from BACHILLERATO_GUIDES (single source of truth)
+const QUIZZES = Object.fromEntries(
+  Object.entries(BACHILLERATO_GUIDES).map(([id, guide]) => [id, guide.quiz]),
+);
+
+const TOTAL_MODULES = Object.keys(MODULE_DISCIPLINE_MAP).length;
+const MISSIONS_STORAGE_KEY = 'scilab_missions_v4';
+const STUDENT_NAME_STORAGE_KEY = 'scilab_student_name';
+
+const reducedMotion =
+  typeof window !== 'undefined' &&
+  typeof window.matchMedia === 'function' &&
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function loadCompletedMissions() {
+  const valid = new Set();
+  try {
+    const raw = window.localStorage.getItem(MISSIONS_STORAGE_KEY);
+    if (!raw) return valid;
+    const arr = JSON.parse(raw);
+    if (Array.isArray(arr)) {
+      for (const id of arr) {
+        if (typeof id === 'string' && MODULE_DISCIPLINE_MAP[id]) {
+          valid.add(id);
+        }
+      }
+    }
+  } catch {
+    // Ignore storage access errors in private mode or sandboxed iframes
+  }
+  return valid;
+}
+
+function saveCompletedMissions(missionSet) {
+  try {
+    window.localStorage.setItem(MISSIONS_STORAGE_KEY, JSON.stringify([...missionSet]));
+  } catch {
+    // Ignore storage write errors
+  }
+}
+
+function loadStudentName() {
+  try {
+    return window.localStorage.getItem(STUDENT_NAME_STORAGE_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+function saveStudentName(name) {
+  try {
+    window.localStorage.setItem(STUDENT_NAME_STORAGE_KEY, name);
+  } catch {
+    // Ignore storage write errors
+  }
+}
+
+const completedMissions = loadCompletedMissions();
 
 const canvas = document.getElementById('scene');
 const stageWrap = document.getElementById('stage-wrap');
 const subTabsEl = document.getElementById('sub-tabs');
 const statusLine = document.getElementById('status-line');
 const hudTelemetry = document.getElementById('hud-telemetry');
+const missionProgressPill = document.getElementById('mission-progress-pill');
+const btnModeHs = document.getElementById('btn-mode-hs');
+const btnLabSheet = document.getElementById('btn-lab-sheet');
+const btnPanel = document.getElementById('btn-panel');
+const missionCta = document.getElementById('mission-cta');
+const missionCtaText = document.getElementById('mission-cta-text');
 const infoPanel = document.getElementById('info-panel');
 const panelTitle = document.getElementById('panel-title');
+const missionCard = document.getElementById('mission-card');
+const everydayBox = document.getElementById('everyday-box');
+const missionTitleEl = document.getElementById('mission-title');
+const missionGoalEl = document.getElementById('mission-goal');
+const missionHintEl = document.getElementById('mission-hint');
+const missionStatusBadge = document.getElementById('mission-status-badge');
+const missionStreakEl = document.getElementById('mission-streak');
+const studentNameInput = document.getElementById('student-name');
+const everydayAnalogyEl = document.getElementById('everyday-analogy');
+const plainFormulaEl = document.getElementById('plain-formula');
 const panelFormula = document.getElementById('panel-formula');
 const m1Label = document.getElementById('m1-label');
 const m1Val = document.getElementById('m1-val');
@@ -131,13 +191,16 @@ const plotTitle = document.getElementById('plot-title');
 const plotValue = document.getElementById('plot-value');
 const plotCanvas = document.getElementById('live-plot');
 const plotCtx = plotCanvas.getContext('2d');
+const controlsDock = document.querySelector('.controls-dock');
 
 const state = {
+  hsMode: true,
   disc: 'bio',
   exp: 'bio-dna',
-  camTarget: new THREE.Vector3(0, 0.8, 19),
+  camTarget: new THREE.Vector3(0, 0.8, 19.5),
   camLook: new THREE.Vector3(0, 0, 0),
   movingCam: false,
+  studentName: loadStudentName(),
   // 1A DNA
   geneId: 'GFP',
   dnaSeq: getGenePreset('GFP').sequence,
@@ -161,6 +224,10 @@ const state = {
   microSource: null,
   microOptics: null,
   microSeg: null,
+  // 1D Cell & Mitosis
+  cellType: CELL_TYPES.ANIMAL,
+  mitosisProg: 0,
+  mitosisPlaying: false,
   // 2A VSEPR
   molId: 'H2O',
   chemTempK: 300,
@@ -168,15 +235,40 @@ const state = {
   catalyzed: false,
   kinTempK: 320,
   reactedCount: 0,
+  // 2C Acid-Base pH
+  phAcid: 'HCL',
+  phIndicator: 'fenolftaleina',
+  phBaseMl: 0,
+  // 2D Ideal Gas
+  gasSpecies: 'N2',
+  gasVolL: 24.5,
+  gasTempK: 300,
+  gasMoles: 1.0,
   // 3A Waves
   waveParams: { ...DEFAULT_WAVE_PARAMS },
-  // 3B Kepler
+  // 3B Kepler (default v0=2.05 starts visibly elliptical so mission stays pending on load)
   keplerGm: 36,
-  keplerV0: 2.45,
+  keplerV0: 2.05,
   satPos: { x: 6, y: 0, z: 0 },
-  satVel: { x: 0, y: 0, z: 2.45 },
+  satVel: { x: 0, y: 0, z: 2.05 },
   trailPts: [],
+  // 3C Projectiles
+  projWorld: 'TIERRA',
+  projAngleDeg: 30,
+  projV0: 18,
+  projTargetM: 32,
+  projT: 0.65,
+  projPlaying: false,
+  // 3D Snell Optics (default Glass -> Air at 30 deg lets students discover TIR past ~41.2 deg)
+  optM1: 'VIDRIO',
+  optM2: 'AIRE',
+  optAngleDeg: 30,
+  optPulsePhase: 0.25,
 };
+
+if (studentNameInput) {
+  studentNameInput.value = state.studentName;
+}
 
 // Scene & Renderer
 const scene = new THREE.Scene();
@@ -190,14 +282,14 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.12;
 
 const controls = new OrbitControls(camera, renderer.domElement);
-controls.enableDamping = true;
+controls.enableDamping = !reducedMotion;
 controls.dampingFactor = 0.055;
-controls.minDistance = 5;
-controls.maxDistance = 42;
+controls.minDistance = 4.5;
+controls.maxDistance = 44;
 controls.addEventListener('start', () => { state.movingCam = false; });
 
 // 3-Point Studio Lighting
-scene.add(new THREE.HemisphereLight(0xcbe5ff, 0x0b1220, 0.55));
+scene.add(new THREE.HemisphereLight(0xcbe5ff, 0x0b1220, 0.58));
 const keyLight = new THREE.DirectionalLight(0xfff7ed, 1.85);
 keyLight.position.set(12, 16, 14);
 scene.add(keyLight);
@@ -223,17 +315,22 @@ const groups = {
   'bio-dna': new THREE.Group(),
   'bio-neuron': new THREE.Group(),
   'bio-microscopy': new THREE.Group(),
+  'bio-cell': new THREE.Group(),
   'chem-vsepr': new THREE.Group(),
   'chem-kinetics': new THREE.Group(),
+  'chem-ph': new THREE.Group(),
+  'chem-gas': new THREE.Group(),
   'phys-waves': new THREE.Group(),
   'phys-kepler': new THREE.Group(),
+  'phys-projectile': new THREE.Group(),
+  'phys-optics': new THREE.Group(),
 };
 for (const [k, g] of Object.entries(groups)) {
   g.visible = k === 'bio-dna';
   scene.add(g);
 }
 
-// ─── 1A: DNA ──────────────────────────────────────────────────────────────────
+// --- 1A: DNA -----------------------------------------------------------------
 const DNA_R = 2.25;
 const DNA_STEP = 0.68;
 const dnaCapGeo = new THREE.CapsuleGeometry(0.11, DNA_R * 0.7, 8, 12);
@@ -288,7 +385,7 @@ function rebuildDna() {
   updateDnaTubes();
 }
 
-// ─── 1B: NEURON ───────────────────────────────────────────────────────────────
+// --- 1B: NEURON --------------------------------------------------------------
 const nGroup = groups['bio-neuron'];
 const somaPos = new THREE.Vector3(-7.0, 0, 0);
 const somaMesh = new THREE.Mesh(new THREE.SphereGeometry(1.45, 28, 28), makePhysMat(0x38bdf8, 0.2));
@@ -332,12 +429,11 @@ const vesicles = Array.from({ length: 20 }, () => {
   return { mesh: m, sy: (Math.random() - 0.5) * 1.0, sz: (Math.random() - 0.5) * 1.0, delay: Math.random() * 0.3 };
 });
 
-// ─── 1C: OPTICAL MICROSCOPY & BIOIMAGE SEGMENTATION ───────────────────────────
+// --- 1C: OPTICAL MICROSCOPY & BIOIMAGE SEGMENTATION --------------------------
 const mGroup = groups['bio-microscopy'];
 const microStageGroup = new THREE.Group();
 mGroup.add(microStageGroup);
 
-// Mechanical stage base & aperture ring
 const stagePlate = new THREE.Mesh(
   new THREE.BoxGeometry(8.2, 0.32, 6.2),
   new THREE.MeshPhysicalMaterial({ color: 0x1e293b, roughness: 0.38, metalness: 0.55 }),
@@ -345,17 +441,18 @@ const stagePlate = new THREE.Mesh(
 stagePlate.position.set(0, -0.35, 0);
 microStageGroup.add(stagePlate);
 
-// Glass specimen slide & coverslip
-const glassSlideMat = new THREE.MeshPhysicalMaterial({
-  color: 0xe2e8f0,
-  roughness: 0.08,
-  metalness: 0.05,
-  transmission: 0.45,
-  transparent: true,
-  opacity: 0.38,
-  clearcoat: 1.0,
-});
-const glassSlide = new THREE.Mesh(new THREE.BoxGeometry(6.6, 0.14, 4.4), glassSlideMat);
+const glassSlide = new THREE.Mesh(
+  new THREE.BoxGeometry(6.6, 0.14, 4.4),
+  new THREE.MeshPhysicalMaterial({
+    color: 0xe2e8f0,
+    roughness: 0.08,
+    metalness: 0.05,
+    transmission: 0.45,
+    transparent: true,
+    opacity: 0.38,
+    clearcoat: 1.0,
+  }),
+);
 glassSlide.position.set(0, -0.08, 0);
 microStageGroup.add(glassSlide);
 
@@ -366,7 +463,6 @@ const coverSlip = new THREE.Mesh(
 coverSlip.position.set(0, 0.12, 0);
 microStageGroup.add(coverSlip);
 
-// Stage clips
 const clipMat = new THREE.MeshPhysicalMaterial({ color: 0x94a3b8, roughness: 0.25, metalness: 0.85 });
 for (const side of [-1, 1]) {
   const clip = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.08, 2.2), clipMat);
@@ -374,13 +470,11 @@ for (const side of [-1, 1]) {
   microStageGroup.add(clip);
 }
 
-// Segmented 3D cells container on the specimen slide
 const microCellsGroup = new THREE.Group();
 microStageGroup.add(microCellsGroup);
 const microCellGeo = new THREE.SphereGeometry(0.14, 16, 14);
 let microCellMeshes = [];
 
-// Objective turret & active barrel above the slide
 const microTurretGroup = new THREE.Group();
 microTurretGroup.position.set(0, 3.5, 0);
 mGroup.add(microTurretGroup);
@@ -391,8 +485,10 @@ const turretDisk = new THREE.Mesh(
 turretDisk.position.y = 0.85;
 microTurretGroup.add(turretDisk);
 
-const objBarrelMat = new THREE.MeshPhysicalMaterial({ color: 0xe2e8f0, roughness: 0.22, metalness: 0.82 });
-const objBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.42, 1.65, 28), objBarrelMat);
+const objBarrel = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.54, 0.42, 1.65, 28),
+  new THREE.MeshPhysicalMaterial({ color: 0xe2e8f0, roughness: 0.22, metalness: 0.82 }),
+);
 objBarrel.position.y = -0.1;
 microTurretGroup.add(objBarrel);
 
@@ -409,7 +505,6 @@ const objTip = new THREE.Mesh(
 objTip.position.y = -1.18;
 microTurretGroup.add(objTip);
 
-// Condenser lens & illumination cone below slide
 const condenserLens = new THREE.Mesh(
   new THREE.CylinderGeometry(0.75, 0.95, 0.65, 24),
   new THREE.MeshPhysicalMaterial({ color: 0x334155, roughness: 0.3, metalness: 0.75 }),
@@ -528,7 +623,6 @@ function drawMicroscopyPlot() {
   plotCtx.drawImage(off, 0, 0, w, h);
   plotCtx.restore();
 
-  // Draw detected cell centroid crosshairs
   const sx = w / Math.max(1, src.width);
   const sy = h / Math.max(1, src.height);
   plotCtx.strokeStyle = 'rgba(248, 250, 252, 0.75)';
@@ -545,7 +639,6 @@ function drawMicroscopyPlot() {
     plotCtx.stroke();
   }
 
-  // Calibrated µm scale bar (prevent right-edge label clipping at high magnification)
   plotCtx.font = '600 10px "JetBrains Mono", monospace';
   const barPx = Math.max(18, Math.min(w - 28, Math.round(optics.scaleBar.widthPx * sx)));
   const labelW = Math.ceil(plotCtx.measureText(optics.scaleBar.label).width);
@@ -681,7 +774,86 @@ async function handleMicroscopyUpload(file) {
   }
 }
 
-// ─── 2A: VSEPR ────────────────────────────────────────────────────────────────
+// --- 1D, 2C, 2D, 3C, 3D: HIGH SCHOOL SCENES HELPERS --------------------------
+let lastMitosisRenderProg = -1;
+let lastProjRenderT = -1;
+let lastOpticsPulseT = -1;
+
+function getCellState() {
+  return { cellType: state.cellType, progress: state.mitosisProg, basePairsCount: 4 };
+}
+
+function getPhState() {
+  return {
+    acidId: state.phAcid,
+    indicatorId: state.phIndicator,
+    acidVolMl: 25,
+    acidConcM: 0.1,
+    baseConcM: 0.1,
+    baseAddedMl: state.phBaseMl,
+    maxBaseMl: 50,
+  };
+}
+
+function getGasState() {
+  return {
+    gasId: state.gasSpecies,
+    volumeL: state.gasVolL,
+    temperatureK: state.gasTempK,
+    moles: state.gasMoles,
+  };
+}
+
+function getProjectileState() {
+  const world = GRAVITY_WORLDS[state.projWorld] || GRAVITY_WORLDS.TIERRA;
+  return {
+    worldId: world.id,
+    gravity: world.g,
+    v0: state.projV0,
+    angleDeg: state.projAngleDeg,
+    y0: 0,
+    massKg: 1.0,
+    targetDistanceM: state.projTargetM,
+    targetToleranceM: 1.8,
+    t: state.projT,
+  };
+}
+
+function getOpticsState() {
+  const m1 = OPTICAL_MEDIA[state.optM1] || OPTICAL_MEDIA.VIDRIO;
+  const m2 = OPTICAL_MEDIA[state.optM2] || OPTICAL_MEDIA.AIRE;
+  return {
+    n1: m1.n,
+    n2: m2.n,
+    incidentDeg: state.optAngleDeg,
+    laserNm: 532,
+    pulsePhase: state.optPulsePhase,
+  };
+}
+
+function rebuildCellScene() {
+  lastMitosisRenderProg = state.mitosisProg;
+  renderCellMitosisScene(groups['bio-cell'], getCellState());
+}
+
+function rebuildPhScene() {
+  renderAcidBaseScene(groups['chem-ph'], getPhState());
+}
+
+function rebuildGasScene() {
+  renderIdealGasScene(groups['chem-gas'], getGasState());
+}
+
+function rebuildProjectileScene() {
+  lastProjRenderT = state.projT;
+  renderProjectileScene(groups['phys-projectile'], getProjectileState());
+}
+
+function rebuildOpticsScene() {
+  renderSnellOpticsScene(groups['phys-optics'], getOpticsState());
+}
+
+// --- 2A: VSEPR ---------------------------------------------------------------
 let chemAtoms = [];
 const bondMat = new THREE.MeshPhysicalMaterial({ color: 0x94a3b8, roughness: 0.25, clearcoat: 0.8 });
 function buildBond(p1, p2, r = 0.09) {
@@ -717,7 +889,7 @@ function rebuildVsepr(id) {
   }
 }
 
-// ─── 2B: KINETICS & CATALYSIS ─────────────────────────────────────────────────
+// --- 2B: KINETICS & CATALYSIS ------------------------------------------------
 const kGroup = groups['chem-kinetics'];
 const boxWire = new THREE.LineSegments(
   new THREE.EdgesGeometry(new THREE.BoxGeometry(8, 6, 6)),
@@ -746,7 +918,7 @@ function resetKinetics() {
   }
 }
 
-// ─── 3A: WAVES ────────────────────────────────────────────────────────────────
+// --- 3A: WAVES ---------------------------------------------------------------
 const waveGeo = new THREE.PlaneGeometry(16, 16, 56, 56);
 waveGeo.rotateX(-Math.PI / 2);
 waveGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(waveGeo.attributes.position.count * 3), 3));
@@ -779,7 +951,7 @@ function updateWaves(t) {
   waveGeo.computeVertexNormals();
 }
 
-// ─── 3B: KEPLER ORBITS ────────────────────────────────────────────────────────
+// --- 3B: KEPLER ORBITS -------------------------------------------------------
 const kepGroup = groups['phys-kepler'];
 const starMesh = new THREE.Mesh(new THREE.SphereGeometry(1.15, 28, 28), makePhysMat(0xf59e0b, 1.2));
 const satMesh = new THREE.Mesh(new THREE.SphereGeometry(0.32, 20, 20), makePhysMat(0x38bdf8, 0.8));
@@ -794,7 +966,7 @@ function launchKepler() {
   satMesh.position.set(6.0, 0, 0);
 }
 
-// ─── LIVE 2D PLOTS (1B OSCILLOSCOPE + 2B ACTIVATION ENERGY) ───────────────────
+// --- LIVE 2D PLOTS (1B OSCILLOSCOPE + 2B ACTIVATION ENERGY) ------------------
 function drawOscilloscope(mv) {
   state.oscHistory.push(mv);
   if (state.oscHistory.length > 110) state.oscHistory.shift();
@@ -822,7 +994,6 @@ function drawActivationCurve() {
   const h = plotCanvas.height;
   plotCtx.clearRect(0, 0, w, h);
   const toY = (e) => h - ((e + 25) / 140) * h;
-  // Uncatalyzed dashed reference
   plotCtx.strokeStyle = 'rgba(148, 163, 184, 0.4)';
   plotCtx.setLineDash([4, 3]);
   plotCtx.beginPath();
@@ -834,7 +1005,6 @@ function drawActivationCurve() {
   }
   plotCtx.stroke();
   plotCtx.setLineDash([]);
-  // Active curve
   plotCtx.strokeStyle = state.catalyzed ? '#34d399' : '#38bdf8';
   plotCtx.lineWidth = 2;
   plotCtx.beginPath();
@@ -847,9 +1017,126 @@ function drawActivationCurve() {
   plotCtx.stroke();
 }
 
-// ─── UI & NAVIGATION ──────────────────────────────────────────────────────────
+// --- MISSIONS & PEDAGOGY -----------------------------------------------------
+function buildMissionSnapshot(expId) {
+  if (expId === 'bio-dna') {
+    const normProg = dnaPairs.length > 0 ? Math.min(1, state.dnaProg / dnaPairs.length) : 0;
+    return { dnaMutIdx: state.dnaMutIdx, dnaProg: normProg };
+  }
+  if (expId === 'bio-neuron') {
+    return { impulseActive: state.impulseActive, demyelinated: state.demyelinated };
+  }
+  if (expId === 'bio-microscopy') {
+    return { microObj: state.microObj, cellCount: state.microSeg ? state.microSeg.count : 0 };
+  }
+  if (expId === 'bio-cell') {
+    const ms = computeMitosisState(state.mitosisProg, 4);
+    return { mitosisStageId: ms.stageId, cellType: state.cellType, mitosisProgress: state.mitosisProg };
+  }
+  if (expId === 'chem-vsepr') {
+    return { molId: state.molId, chemTempK: state.chemTempK };
+  }
+  if (expId === 'chem-kinetics') {
+    return { catalyzed: state.catalyzed, kinTempK: state.kinTempK };
+  }
+  if (expId === 'chem-ph') {
+    const pt = computeTitrationPoint(getPhState());
+    return { ph: pt.ph, baseAddedMl: state.phBaseMl };
+  }
+  if (expId === 'chem-gas') {
+    const gas = computeIdealGasState(getGasState());
+    return { pressureAtm: gas.pressureAtm };
+  }
+  if (expId === 'phys-waves') {
+    return { phaseRad: state.waveParams.phaseOffset };
+  }
+  if (expId === 'phys-kepler') {
+    const om = orbitalMetrics(state.keplerGm, 6.0, state.keplerV0);
+    const el = orbitalElements3D({ x: 6.0, y: 0, z: 0 }, { x: 0, y: 0, z: state.keplerV0 }, state.keplerGm);
+    return { regime: om.regime, eccentricity: el.eccentricity };
+  }
+  if (expId === 'phys-projectile') {
+    const pm = computeProjectileMetrics(getProjectileState());
+    return { hitsTarget: pm.hitsTarget };
+  }
+  if (expId === 'phys-optics') {
+    const snell = computeSnellRefraction(getOpticsState());
+    return { totalInternalReflection: snell.totalInternalReflection };
+  }
+  return {};
+}
+
+function updateMissionUi(expId = state.exp, justUnlocked = false) {
+  const guide = BACHILLERATO_GUIDES[expId];
+  const done = completedMissions.has(expId);
+  const count = completedMissions.size;
+
+  missionProgressPill.textContent = `Misiones ${count}/${TOTAL_MODULES}`;
+  missionProgressPill.dataset.complete = String(count >= TOTAL_MODULES);
+  if (justUnlocked) {
+    missionProgressPill.classList.add('just-unlocked');
+    setTimeout(() => missionProgressPill.classList.remove('just-unlocked'), 1100);
+  }
+
+  if (guide) {
+    missionTitleEl.textContent = guide.mission.titleEs;
+    missionGoalEl.textContent = guide.mission.goalEs;
+    missionHintEl.textContent = done
+      ? `Insignia desbloqueada: ${guide.mission.badgeEs}.`
+      : `Pista: ${guide.mission.hintEs}`;
+    everydayAnalogyEl.textContent = guide.everydayAnalogyEs;
+    plainFormulaEl.textContent = guide.plainFormulaEs;
+    missionCtaText.textContent = done
+      ? `✓ ${guide.mission.id}: ${guide.mission.badgeEs}`
+      : `Reto ${guide.mission.id}: ${guide.mission.titleEs}`;
+  }
+  missionStatusBadge.dataset.done = String(done);
+  missionStatusBadge.textContent = done ? '¡Misión lograda! ✓' : 'Pendiente';
+  missionStreakEl.textContent = `Racha: ${count}/${TOTAL_MODULES}`;
+  missionCta.dataset.done = String(done);
+}
+
+function evaluateCurrentMission(shouldAnnounce = true) {
+  const expId = state.exp;
+  const achieved = evaluateMission(expId, buildMissionSnapshot(expId));
+  let justUnlocked = false;
+  if (achieved && !completedMissions.has(expId)) {
+    completedMissions.add(expId);
+    saveCompletedMissions(completedMissions);
+    justUnlocked = true;
+    const guide = BACHILLERATO_GUIDES[expId];
+    if (shouldAnnounce && guide) {
+      statusLine.textContent = `¡Misión ${guide.mission.id} lograda! ${guide.mission.badgeEs} (${completedMissions.size}/${TOTAL_MODULES}).`;
+    }
+  }
+  updateMissionUi(expId, justUnlocked);
+  return justUnlocked;
+}
+
+function setHsMode(enabled, syncUrl = true) {
+  state.hsMode = Boolean(enabled);
+  document.body.classList.toggle('mode-hs', state.hsMode);
+  document.body.classList.toggle('mode-adv', !state.hsMode);
+  btnModeHs.dataset.active = String(state.hsMode);
+  btnModeHs.setAttribute('aria-pressed', String(state.hsMode));
+  btnModeHs.textContent = state.hsMode ? 'Modo Bachillerato' : 'Modo Avanzado';
+  missionCard.classList.toggle('is-hidden', !state.hsMode);
+  everydayBox.classList.toggle('is-hidden', !state.hsMode);
+  if (syncUrl) syncShareableUrl();
+  updatePlotDockClearance();
+  setTimeout(resize, 60);
+}
+
+function updatePlotDockClearance() {
+  if (!plotWrap || !controlsDock) return;
+  const dockH = controlsDock.offsetHeight || 52;
+  plotWrap.classList.toggle('tall-dock', state.exp !== 'bio-microscopy' && dockH > 62);
+}
+
+// --- UI & NAVIGATION ---------------------------------------------------------
 function renderQuiz(expId) {
   const q = QUIZZES[expId];
+  if (!q) return;
   quizQ.textContent = q.q;
   quizFeedback.textContent = '';
   quizOpts.innerHTML = '';
@@ -868,9 +1155,17 @@ function renderQuiz(expId) {
   });
 }
 
-function syncPanel() {
+function syncPanel(shouldEvaluateMission = true) {
   const exp = state.exp;
-  const showPlot = exp === 'bio-neuron' || exp === 'chem-kinetics' || exp === 'bio-microscopy';
+  const showPlot =
+    exp === 'bio-neuron' ||
+    exp === 'bio-microscopy' ||
+    exp === 'bio-cell' ||
+    exp === 'chem-kinetics' ||
+    exp === 'chem-ph' ||
+    exp === 'chem-gas' ||
+    exp === 'phys-projectile' ||
+    exp === 'phys-optics';
   plotWrap.classList.toggle('hidden', !showPlot);
   plotWrap.classList.toggle('micro-mode', exp === 'bio-microscopy');
   if (exp === 'bio-microscopy') {
@@ -883,11 +1178,13 @@ function syncPanel() {
     plotCanvas.height = 82;
   }
 
+  let unlockedMsg = false;
+
   if (exp === 'bio-dna') {
     const g = getGenePreset(state.geneId);
     const model = buildDnaModel(state.dnaSeq);
     panelTitle.textContent = `1A · ADN (${g.id})`;
-    panelFormula.textContent = 'A=T (2 H) · C≡G (3 H) · ADN → ARNm (T→U)';
+    panelFormula.textContent = 'A=T (2 H) · C≡G (3 H) · ADN -> ARNm (T->U)';
     m1Label.textContent = 'Gen'; m1Val.textContent = g.id;
     m2Label.textContent = 'Bases'; m2Val.textContent = `${model.coding.length} nt`;
     m3Label.textContent = 'Estado'; m3Val.textContent = state.dnaMutIdx >= 0 ? `Mut ${state.dnaMutIdx + 1}` : 'Intacto';
@@ -933,6 +1230,24 @@ function syncPanel() {
       ? `${obj.id} · d=${optics.abbeLateralUm.toFixed(2)} µm · ${seg.count} cél.`
       : `${obj.id} · ${fluor.id}`;
     statusLine.textContent = `1C Microscopía: ${state.microSourceLabel} · Z = ${state.microFocusUm.toFixed(1)} µm.`;
+  } else if (exp === 'bio-cell') {
+    const cs = getCellState();
+    const ms = computeMitosisState(state.mitosisProg, 4);
+    const labelType = state.cellType === CELL_TYPES.VEGETAL ? 'Vegetal' : 'Animal';
+    panelTitle.textContent = `1D · Mitosis (${labelType})`;
+    panelFormula.textContent = `ADN = ${ms.dnaContentC.toFixed(1)}C · Células hijas = ${ms.daughterCells} · Sep = ${ms.chromatidSeparationUm.toFixed(1)} µm`;
+    m1Label.textContent = 'Fase'; m1Val.textContent = ms.stageNameEs;
+    m2Label.textContent = 'ADN'; m2Val.textContent = `${ms.dnaContentC.toFixed(1)}C`;
+    m3Label.textContent = 'Hijas'; m3Val.textContent = String(ms.daughterCells);
+    panelReadout.textContent = ms.summaryEs;
+    panelGuide.textContent = state.cellType === CELL_TYPES.VEGETAL
+      ? 'La célula vegetal forma una placa celular rígida entre paredes de celulosa y contiene cloroplastos y gran vacuola central.'
+      : 'La célula animal forma un anillo contráctil que estrangula el citoplasma durante la citocinesis.';
+    plotTitle.textContent = 'Ciclo ADN (2C a 4C)';
+    plotValue.textContent = `${ms.stageNameEs}`;
+    drawCellMitosisPlot(plotCtx, plotCanvas.width, plotCanvas.height, cs);
+    hudTelemetry.textContent = `${labelType} · ${ms.stageNameEs} · ${ms.dnaContentC.toFixed(1)}C`;
+    statusLine.textContent = `1D Mitosis (${labelType}): ${ms.stageNameEs} (${Math.round(state.mitosisProg * 100)}%).`;
   } else if (exp === 'chem-vsepr') {
     const mol = getMolecule(state.molId);
     const mass = molarMass(state.molId);
@@ -962,6 +1277,38 @@ function syncPanel() {
     drawActivationCurve();
     hudTelemetry.textContent = `Ea ${ea} kJ/mol · ${state.kinTempK} K`;
     statusLine.textContent = '2B Cinética: activa el catalizador para bajar la barrera energética.';
+  } else if (exp === 'chem-ph') {
+    const ps = getPhState();
+    const pt = computeTitrationPoint(ps);
+    panelTitle.textContent = `2C · Titulación (${pt.acidId === 'HCL' ? 'HCl' : 'CH₃COOH'})`;
+    panelFormula.textContent = `pH = -log[H₃O⁺] = ${pt.ph.toFixed(2)} · V_eq = ${pt.equivalenceVolMl.toFixed(1)} mL`;
+    m1Label.textContent = 'pH'; m1Val.textContent = pt.ph.toFixed(2);
+    m2Label.textContent = 'NaOH'; m2Val.textContent = `${pt.baseAddedMl.toFixed(1)} mL`;
+    m3Label.textContent = 'Carácter'; m3Val.textContent = pt.classificationEs;
+    panelReadout.textContent = `${pt.indicatorNameEs}: ${pt.nearEquivalence ? 'Cerca del punto de equivalencia.' : `V total ${pt.totalVolMl.toFixed(1)} mL · [H₃O⁺] = ${pt.h3oM.toExponential(2)} M.`}`;
+    panelGuide.textContent = `${pt.acidNameEs} titulado con NaOH 0.10 M. Observa la diferencia de curva sigmoidea y punto de equivalencia entre ácido fuerte y débil.`;
+    plotTitle.textContent = 'Curva de Titulación';
+    plotValue.textContent = `pH ${pt.ph.toFixed(2)}`;
+    drawTitrationPlot(plotCtx, plotCanvas.width, plotCanvas.height, ps);
+    hudTelemetry.textContent = `pH ${pt.ph.toFixed(2)} · NaOH ${pt.baseAddedMl.toFixed(1)} mL`;
+    statusLine.textContent = `2C pH: ${pt.acidId} + ${pt.baseAddedMl.toFixed(1)} mL NaOH -> pH ${pt.ph.toFixed(2)} (${pt.classificationEs}).`;
+  } else if (exp === 'chem-gas') {
+    const gs = getGasState();
+    const gas = computeIdealGasState(gs);
+    panelTitle.textContent = `2D · Gas Ideal (${gas.gasId})`;
+    panelFormula.textContent = `P·V = n·R·T · P = ${gas.pressureAtm.toFixed(2)} atm (${gas.pressureKpa.toFixed(0)} kPa)`;
+    m1Label.textContent = 'Presión'; m1Val.textContent = `${gas.pressureAtm.toFixed(2)} atm`;
+    m2Label.textContent = 'v_rms'; m2Val.textContent = `${Math.round(gas.vRmsMs)} m/s`;
+    m3Label.textContent = 'Densidad'; m3Val.textContent = `${gas.densityGL.toFixed(2)} g/L`;
+    panelReadout.textContent = gas.safetyWarning
+      ? gas.safetyWarning
+      : `${gas.gas.nameEs} a ${gas.temperatureC.toFixed(0)} °C · Energía cinética media ${gas.avgKineticKjMol.toFixed(2)} kJ/mol.`;
+    panelGuide.textContent = 'Comprime el pistón (Ley de Boyle) o eleva T (Gay-Lussac) y compara la rapidez v_rms del Helio liviano frente al CO₂.';
+    plotTitle.textContent = 'Isoterma de Boyle';
+    plotValue.textContent = `${gas.pressureAtm.toFixed(2)} atm`;
+    drawGasIsothermPlot(plotCtx, plotCanvas.width, plotCanvas.height, gs);
+    hudTelemetry.textContent = `${gas.gasId} · ${gas.pressureAtm.toFixed(2)} atm · ${gas.temperatureK} K`;
+    statusLine.textContent = `2D Gas Ideal (${gas.gasId}): P = ${gas.pressureAtm.toFixed(2)} atm, V = ${gas.volumeL.toFixed(1)} L, T = ${gas.temperatureK} K.`;
   } else if (exp === 'phys-waves') {
     const lam = wavelengthMeters(state.waveParams.waveSpeedMs, state.waveParams.frequency);
     const reg = interferenceType(state.waveParams.phaseOffset);
@@ -975,19 +1322,67 @@ function syncPanel() {
     panelGuide.textContent = 'Dos fuentes coherentes separadas por d generan crestas y nodos por superposición lineal.';
     hudTelemetry.textContent = `λ=${lam} m · φ=${deg}°`;
     statusLine.textContent = `3A Ondas 3D: ${reg.labelEs}.`;
-  } else {
+  } else if (exp === 'phys-kepler') {
     const om = orbitalMetrics(state.keplerGm, 6.0, state.keplerV0);
+    const el = orbitalElements3D({ x: 6.0, y: 0, z: 0 }, { x: 0, y: 0, z: state.keplerV0 }, state.keplerGm);
     panelTitle.textContent = '3B · Órbitas de Kepler 3D';
-    panelFormula.textContent = `v_c = √(GM/r) = ${om.vCircular} · v_esc = √(2GM/r) = ${om.vEscape}`;
+    panelFormula.textContent = `v_c = ${om.vCircular} · v_esc = ${om.vEscape} · e = ${el.eccentricity.toFixed(2)}`;
     m1Label.textContent = 'v_c'; m1Val.textContent = `${om.vCircular}`;
     m2Label.textContent = 'v_esc'; m2Val.textContent = `${om.vEscape}`;
-    m3Label.textContent = 'Energía ε'; m3Val.textContent = `${om.specificEnergy}`;
-    panelReadout.textContent = om.labelEs;
-    panelGuide.textContent = 'Ajusta GM y v₀ y pulsa "Lanzar Órbita" para pasar de órbita circular a elíptica o velocidad de escape.';
-    hudTelemetry.textContent = `${om.regime.toUpperCase()} · v₀=${state.keplerV0}`;
-    statusLine.textContent = `3B Gravitación: ${om.labelEs}.`;
+    m3Label.textContent = 'Excentr. e'; m3Val.textContent = el.eccentricity.toFixed(2);
+    panelReadout.textContent = `${om.labelEs} · Energía ε = ${om.specificEnergy}.`;
+    panelGuide.textContent = 'Ajusta GM y v₀ y pulsa "Lanzar Órbita" para alternar entre órbita circular, elíptica o velocidad de escape.';
+    hudTelemetry.textContent = `${om.regime.toUpperCase()} · e=${el.eccentricity.toFixed(2)}`;
+    statusLine.textContent = `3B Gravitación: ${om.labelEs} (e = ${el.eccentricity.toFixed(2)}).`;
+  } else if (exp === 'phys-projectile') {
+    const ps = getProjectileState();
+    const world = GRAVITY_WORLDS[state.projWorld] || GRAVITY_WORLDS.TIERRA;
+    const pm = computeProjectileMetrics(ps);
+    const sample = sampleProjectileAt(state.projT, ps);
+    panelTitle.textContent = `3C · Proyectiles (${world.id})`;
+    panelFormula.textContent = `R = ${pm.rangeM.toFixed(1)} m · h_max = ${pm.maxHeightM.toFixed(1)} m · T_v = ${pm.flightTimeS.toFixed(2)} s`;
+    m1Label.textContent = 'Alcance'; m1Val.textContent = `${pm.rangeM.toFixed(1)} m`;
+    m2Label.textContent = 'h_max'; m2Val.textContent = `${pm.maxHeightM.toFixed(1)} m`;
+    m3Label.textContent = 'Diana'; m3Val.textContent = pm.hitsTarget ? '¡Impacto!' : `${state.projTargetM} m`;
+    panelReadout.textContent = `Ec = ${sample.kineticEnergyJ.toFixed(1)} J · Ep = ${sample.potentialEnergyJ.toFixed(1)} J · Em = ${sample.totalEnergyJ.toFixed(1)} J.`;
+    panelGuide.textContent = `${world.nameEs}: sin fricción del aire, el movimiento horizontal es constante y el vertical cae acelerado por g.`;
+    plotTitle.textContent = 'Energía Mecánica';
+    plotValue.textContent = pm.hitsTarget ? 'IMPACTO' : `${pm.rangeM.toFixed(1)} m`;
+    drawProjectileEnergyPlot(plotCtx, plotCanvas.width, plotCanvas.height, ps);
+    hudTelemetry.textContent = `${world.id} · R=${pm.rangeM.toFixed(1)} m · ${state.projAngleDeg}°`;
+    statusLine.textContent = `3C Proyectiles (${world.id}): alcance ${pm.rangeM.toFixed(1)} m vs diana ${state.projTargetM} m.`;
+  } else if (exp === 'phys-optics') {
+    const os = getOpticsState();
+    const snell = computeSnellRefraction(os);
+    const critTxt = snell.criticalAngleDeg !== null ? `${snell.criticalAngleDeg.toFixed(1)}°` : 'N/A';
+    panelTitle.textContent = `3D · Snell (${state.optM1} -> ${state.optM2})`;
+    panelFormula.textContent = `n₁·sin(θ₁) = n₂·sin(θ₂) · θc = ${critTxt}`;
+    m1Label.textContent = 'θ₂'; m1Val.textContent = snell.totalInternalReflection ? 'RIT' : `${snell.refractedDeg.toFixed(1)}°`;
+    m2Label.textContent = 'Reflejado'; m2Val.textContent = `${snell.reflectancePct.toFixed(0)}%`;
+    m3Label.textContent = 'θ crítica'; m3Val.textContent = critTxt;
+    panelReadout.textContent = snell.totalInternalReflection
+      ? 'Reflexión Interna Total activa: 100% de la luz queda guiada como en una fibra óptica.'
+      : `Transmitido: ${snell.transmittancePct.toFixed(0)}% · v₁=${Math.round(snell.speed1KmS / 1000)}k km/s, v₂=${Math.round(snell.speed2KmS / 1000)}k km/s.`;
+    panelGuide.textContent = 'Cuando la luz pasa de un medio más denso (n₁) a uno menos denso (n₂) y supera θc, rebota al 100% dentro del núcleo.';
+    plotTitle.textContent = 'Fresnel y θ crítica';
+    plotValue.textContent = snell.totalInternalReflection ? 'RIT 100%' : `θ₂=${snell.refractedDeg.toFixed(1)}°`;
+    drawSnellAnglesPlot(plotCtx, plotCanvas.width, plotCanvas.height, os);
+    hudTelemetry.textContent = snell.totalInternalReflection
+      ? `RIT 100% · θ₁=${state.optAngleDeg}°`
+      : `θ₁=${state.optAngleDeg}° -> θ₂=${snell.refractedDeg.toFixed(1)}°`;
+    statusLine.textContent = snell.totalInternalReflection
+      ? `3D Snell: Reflexión Interna Total activa (${state.optM1} -> ${state.optM2}, θ₁=${state.optAngleDeg}°).`
+      : `3D Snell: ${state.optM1} -> ${state.optM2}, θ₁=${state.optAngleDeg}°, θ₂=${snell.refractedDeg.toFixed(1)}°.`;
   }
+
+  if (shouldEvaluateMission) {
+    unlockedMsg = evaluateCurrentMission(true);
+  } else {
+    updateMissionUi(exp, false);
+  }
+  updatePlotDockClearance();
   syncShareableUrl();
+  return unlockedMsg;
 }
 
 const MAX_TELEMETRY_SAMPLES = 240;
@@ -995,18 +1390,35 @@ let telemetryLog = [];
 let telemetryLastSampleT = -1;
 
 function getShareableParams() {
-  if (state.exp === 'bio-dna') return { gene: state.geneId };
-  if (state.exp === 'bio-neuron') return state.demyelinated ? { demyelin: '1' } : {};
+  const modeExtra = state.hsMode ? {} : { mode: 'adv' };
+  if (state.exp === 'bio-dna') return { gene: state.geneId, ...modeExtra };
+  if (state.exp === 'bio-neuron') return { ...(state.demyelinated ? { demyelin: '1' } : {}), ...modeExtra };
   if (state.exp === 'bio-microscopy') {
     return {
       obj: state.microObj,
       fluor: state.microFluor,
       focus: state.microFocusUm.toFixed(1),
+      ...modeExtra,
     };
   }
-  if (state.exp === 'chem-vsepr') return { mol: state.molId, temp: state.chemTempK };
+  if (state.exp === 'bio-cell') {
+    return { cell: state.cellType, prog: state.mitosisProg.toFixed(2), ...modeExtra };
+  }
+  if (state.exp === 'chem-vsepr') return { mol: state.molId, temp: state.chemTempK, ...modeExtra };
   if (state.exp === 'chem-kinetics') {
-    return { temp: state.kinTempK, cat: state.catalyzed ? '1' : '0' };
+    return { temp: state.kinTempK, cat: state.catalyzed ? '1' : '0', ...modeExtra };
+  }
+  if (state.exp === 'chem-ph') {
+    return { acid: state.phAcid, ind: state.phIndicator, ml: state.phBaseMl.toFixed(1), ...modeExtra };
+  }
+  if (state.exp === 'chem-gas') {
+    return {
+      gas: state.gasSpecies,
+      vol: state.gasVolL.toFixed(1),
+      temp: state.gasTempK,
+      mol: state.gasMoles.toFixed(1),
+      ...modeExtra,
+    };
   }
   if (state.exp === 'phys-waves') {
     return {
@@ -1014,9 +1426,30 @@ function getShareableParams() {
       amp: state.waveParams.amplitude.toFixed(2),
       phase: state.waveParams.phaseOffset.toFixed(2),
       sep: state.waveParams.sourceSeparation.toFixed(2),
+      ...modeExtra,
     };
   }
-  return { gm: state.keplerGm, v0: state.keplerV0.toFixed(2) };
+  if (state.exp === 'phys-kepler') {
+    return { gm: state.keplerGm, v0: state.keplerV0.toFixed(2), ...modeExtra };
+  }
+  if (state.exp === 'phys-projectile') {
+    return {
+      world: state.projWorld,
+      ang: state.projAngleDeg,
+      v0: state.projV0.toFixed(1),
+      target: state.projTargetM,
+      ...modeExtra,
+    };
+  }
+  return { m1: state.optM1, m2: state.optM2, ang: state.optAngleDeg, ...modeExtra };
+}
+
+function getCurrentMetricsList() {
+  return [
+    { label: m1Label.textContent, value: m1Val.textContent },
+    { label: m2Label.textContent, value: m2Val.textContent },
+    { label: m3Label.textContent, value: m3Val.textContent },
+  ];
 }
 
 function syncShareableUrl() {
@@ -1065,6 +1498,19 @@ function buildTelemetrySample(timestampSec) {
       otsu_threshold: seg ? seg.threshold : 0,
     };
   }
+  if (state.exp === 'bio-cell') {
+    const ms = computeMitosisState(state.mitosisProg, 4);
+    return {
+      timestamp_s: ts,
+      module: state.exp,
+      cell_type: state.cellType,
+      progress: Math.round(state.mitosisProg * 1000) / 1000,
+      stage: ms.stageId,
+      dna_content_C: ms.dnaContentC,
+      chromatid_separation_um: ms.chromatidSeparationUm,
+      daughter_cells: ms.daughterCells,
+    };
+  }
   if (state.exp === 'chem-vsepr') {
     const mol = getMolecule(state.molId);
     return {
@@ -1088,6 +1534,35 @@ function buildTelemetrySample(timestampSec) {
       reacted_count: state.reactedCount,
     };
   }
+  if (state.exp === 'chem-ph') {
+    const pt = computeTitrationPoint(getPhState());
+    return {
+      timestamp_s: ts,
+      module: state.exp,
+      acid: pt.acidId,
+      indicator: pt.indicatorId,
+      base_added_mL: pt.baseAddedMl,
+      total_vol_mL: pt.totalVolMl,
+      pH: Math.round(pt.ph * 1000) / 1000,
+      pOH: Math.round(pt.poh * 1000) / 1000,
+      H3O_M: Number(pt.h3oM.toExponential(4)),
+    };
+  }
+  if (state.exp === 'chem-gas') {
+    const gas = computeIdealGasState(getGasState());
+    return {
+      timestamp_s: ts,
+      module: state.exp,
+      species: gas.gasId,
+      pressure_atm: Math.round(gas.pressureAtm * 10000) / 10000,
+      pressure_kPa: Math.round(gas.pressureKpa * 100) / 100,
+      volume_L: gas.volumeL,
+      temperature_K: gas.temperatureK,
+      moles_mol: gas.moles,
+      v_rms_m_s: Math.round(gas.vRmsMs * 100) / 100,
+      density_g_L: Math.round(gas.densityGL * 1000) / 1000,
+    };
+  }
   if (state.exp === 'phys-waves') {
     const lam = wavelengthMeters(DEFAULT_WAVE_PARAMS.waveSpeedMs, state.waveParams.frequency);
     return {
@@ -1100,17 +1575,55 @@ function buildTelemetrySample(timestampSec) {
       separation_m: state.waveParams.sourceSeparation,
     };
   }
-  const r = Math.hypot(state.satPos.x, state.satPos.y, state.satPos.z);
-  const eps = specificMechanicalEnergy(state.satPos, state.satVel, state.keplerGm);
-  const om = orbitalMetrics(state.keplerGm, 6.0, state.keplerV0);
+  if (state.exp === 'phys-kepler') {
+    const r = Math.hypot(state.satPos.x, state.satPos.y, state.satPos.z);
+    const eps = specificMechanicalEnergy(state.satPos, state.satVel, state.keplerGm);
+    const om = orbitalMetrics(state.keplerGm, 6.0, state.keplerV0);
+    const el = orbitalElements3D(state.satPos, state.satVel, state.keplerGm);
+    return {
+      timestamp_s: ts,
+      module: state.exp,
+      gm: state.keplerGm,
+      v0: state.keplerV0,
+      radius_m: Math.round(r * 1000) / 1000,
+      energy_J_kg: Math.round(eps * 1000) / 1000,
+      eccentricity: Math.round(el.eccentricity * 10000) / 10000,
+      regime: om.regime,
+    };
+  }
+  if (state.exp === 'phys-projectile') {
+    const ps = getProjectileState();
+    const pm = computeProjectileMetrics(ps);
+    const sample = sampleProjectileAt(state.projT, ps);
+    return {
+      timestamp_s: ts,
+      module: state.exp,
+      world: ps.worldId,
+      gravity_m_s2: ps.gravity,
+      angle_deg: ps.angleDeg,
+      v0_m_s: ps.v0,
+      t_flight_s: Math.round(sample.t * 1000) / 1000,
+      x_m: Math.round(sample.x * 1000) / 1000,
+      y_m: Math.round(sample.y * 1000) / 1000,
+      range_m: Math.round(pm.rangeM * 1000) / 1000,
+      hits_target: pm.hitsTarget,
+      total_energy_J: sample.totalEnergyJ,
+    };
+  }
+  const os = getOpticsState();
+  const snell = computeSnellRefraction(os);
   return {
     timestamp_s: ts,
     module: state.exp,
-    gm: state.keplerGm,
-    v0: state.keplerV0,
-    radius_m: Math.round(r * 1000) / 1000,
-    energy_J_kg: Math.round(eps * 1000) / 1000,
-    regime: om.regime,
+    medium_1: state.optM1,
+    medium_2: state.optM2,
+    n1: snell.n1,
+    n2: snell.n2,
+    incident_deg: snell.incidentDeg,
+    refracted_deg: snell.refractedDeg === null ? '' : Math.round(snell.refractedDeg * 100) / 100,
+    critical_deg: snell.criticalAngleDeg === null ? '' : Math.round(snell.criticalAngleDeg * 100) / 100,
+    tir: snell.totalInternalReflection,
+    reflectance_pct: Math.round(snell.reflectancePct * 100) / 100,
   };
 }
 
@@ -1121,57 +1634,138 @@ function recordTelemetrySample(timestampSec) {
   }
 }
 
-function selectExperiment(expId) {
+function selectExperiment(expId, evaluateOnSelect = false) {
+  if (!groups[expId]) return;
   state.exp = expId;
   telemetryLog = [];
   telemetryLastSampleT = -1;
+  state.mitosisPlaying = false;
+  state.projPlaying = false;
+  const playBtn = document.getElementById('mitosis-play');
+  if (playBtn) {
+    playBtn.dataset.active = 'false';
+    playBtn.textContent = 'Animar Mitosis';
+  }
+
   for (const [k, g] of Object.entries(groups)) g.visible = k === expId;
   for (const id of Object.keys(groups)) {
-    document.getElementById(`ctrl-${id}`).classList.toggle('hidden', id !== expId);
+    const ctrl = document.getElementById(`ctrl-${id}`);
+    if (ctrl) ctrl.classList.toggle('hidden', id !== expId);
   }
-  subTabsEl.querySelectorAll('.sub-btn').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.exp === expId)));
+  subTabsEl.querySelectorAll('.sub-btn').forEach((b) => {
+    b.setAttribute('aria-selected', String(b.dataset.exp === expId));
+  });
+
+  if (expId === 'bio-cell') rebuildCellScene();
+  else if (expId === 'chem-ph') rebuildPhScene();
+  else if (expId === 'chem-gas') rebuildGasScene();
+  else if (expId === 'phys-projectile') rebuildProjectileScene();
+  else if (expId === 'phys-optics') rebuildOpticsScene();
 
   const cams = {
-    'bio-dna': [0, 0.8, 19.5],
-    'bio-neuron': [1.2, 3.8, 18.5],
-    'bio-microscopy': [6.2, 5.2, 8.8],
-    'chem-vsepr': [0, 1.2, 8.2],
-    'chem-kinetics': [6.5, 4.5, 11.5],
-    'phys-waves': [0, 10.5, 14.5],
-    'phys-kepler': [0, 14.5, 16.5],
+    'bio-dna': { pos: [0, 0.8, 19.5], look: [0, 0, 0] },
+    'bio-neuron': { pos: [1.2, 3.8, 18.5], look: [0, 0, 0] },
+    'bio-microscopy': { pos: [6.2, 5.2, 8.8], look: [0, 0, 0] },
+    'bio-cell': { pos: [0, 0.7, 9.8], look: [0, 0, 0] },
+    'chem-vsepr': { pos: [0, 1.2, 8.2], look: [0, 0, 0] },
+    'chem-kinetics': { pos: [6.5, 4.5, 11.5], look: [0, 0, 0] },
+    'chem-ph': { pos: [2.2, 2.1, 12.2], look: [0, 1.45, 0] },
+    'chem-gas': { pos: [2.6, 2.0, 12.0], look: [0.35, 1.1, 0] },
+    'phys-waves': { pos: [0, 10.5, 14.5], look: [0, 0, 0] },
+    'phys-kepler': { pos: [0, 14.5, 16.5], look: [0, 0, 0] },
+    'phys-projectile': { pos: [0.2, 2.0, 14.5], look: [0, 0.6, 0] },
+    'phys-optics': { pos: [0.6, 0.4, 11.4], look: [0, 0, 0] },
   };
-  state.camTarget.set(...cams[expId]);
-  state.camLook.set(0, 0, 0);
-  state.movingCam = true;
+  const camCfg = cams[expId];
+  state.camTarget.set(...camCfg.pos);
+  state.camLook.set(...camCfg.look);
+  state.movingCam = !reducedMotion;
+  if (reducedMotion) {
+    camera.position.copy(state.camTarget);
+    controls.target.copy(state.camLook);
+  }
   renderQuiz(expId);
-  syncPanel();
+  syncPanel(evaluateOnSelect);
 }
 
-function selectDiscipline(disc) {
-  state.disc = disc;
-  document.querySelectorAll('.tab-btn').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.disc === disc)));
+function selectDiscipline(disc, targetExpId = null) {
+  state.disc = EXPERIMENTS[disc] ? disc : 'bio';
+  document.querySelectorAll('.tab-btn').forEach((b) => {
+    b.setAttribute('aria-selected', String(b.dataset.disc === state.disc));
+  });
   subTabsEl.innerHTML = '';
-  for (const item of EXPERIMENTS[disc]) {
+  for (const item of EXPERIMENTS[state.disc]) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'sub-btn';
+    btn.role = 'tab';
     btn.dataset.exp = item.id;
     btn.textContent = item.label;
-    btn.addEventListener('click', () => selectExperiment(item.id));
+    btn.addEventListener('click', () => selectExperiment(item.id, false));
     subTabsEl.appendChild(btn);
   }
-  selectExperiment(EXPERIMENTS[disc][0].id);
+  const initialExp =
+    targetExpId && EXPERIMENTS[state.disc].some((i) => i.id === targetExpId)
+      ? targetExpId
+      : EXPERIMENTS[state.disc][0].id;
+  selectExperiment(initialExp, false);
 }
 
-// Wire Events
-document.querySelectorAll('.tab-btn').forEach((b) => b.addEventListener('click', () => selectDiscipline(b.dataset.disc)));
+function setPanelOpen(isOpen) {
+  infoPanel.classList.toggle('collapsed', !isOpen);
+  btnPanel.setAttribute('aria-expanded', String(isOpen));
+  setTimeout(resize, 60);
+}
 
+// --- WIRE EVENTS -------------------------------------------------------------
+document.querySelectorAll('.tab-btn').forEach((b) => {
+  b.addEventListener('click', () => selectDiscipline(b.dataset.disc));
+});
+
+btnModeHs.addEventListener('click', () => setHsMode(!state.hsMode, true));
+
+missionCta.addEventListener('click', () => {
+  if (infoPanel.classList.contains('collapsed')) {
+    setPanelOpen(true);
+  }
+  missionCard.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'nearest' });
+});
+
+studentNameInput.addEventListener('input', (e) => {
+  state.studentName = e.target.value;
+  saveStudentName(state.studentName);
+});
+
+btnLabSheet.addEventListener('click', () => {
+  const query = formatExperimentQuery(state.exp, getShareableParams());
+  const shareUrl = `${window.location.origin}${window.location.pathname}${query}`;
+  const metrics = getCurrentMetricsList();
+  if (state.exp === 'bio-microscopy' && state.microSeg) {
+    metrics.push({ label: 'Umbral Otsu', value: String(state.microSeg.threshold) });
+    metrics.push({ label: 'Área media', value: `${state.microSeg.meanAreaUm2.toFixed(1)} µm²` });
+  }
+  const md = generateStudentLabReportMarkdown({
+    studentName: state.studentName.trim() || 'Estudiante',
+    moduleId: state.exp,
+    metrics,
+    readout: panelReadout.textContent,
+    missionCompleted: completedMissions.has(state.exp),
+    completedCount: completedMissions.size,
+    shareUrl,
+    exportedAt: new Date().toISOString().slice(0, 10),
+  });
+  const filename = `Ficha-Lab-${state.exp}.md`;
+  downloadTextFile(md, filename, 'text/markdown;charset=utf-8');
+  statusLine.textContent = `Ficha Lab descargada (${completedMissions.size}/${TOTAL_MODULES} misiones): ${filename}`;
+});
+
+// 1A DNA
 document.getElementById('dna-gene').addEventListener('change', (e) => {
   state.geneId = e.target.value;
   state.dnaSeq = getGenePreset(state.geneId).sequence;
   state.dnaMutIdx = -1;
   rebuildDna();
-  syncPanel();
+  syncPanel(true);
 });
 document.getElementById('dna-transcribe').addEventListener('click', (e) => {
   state.dnaTranscribing = !state.dnaTranscribing;
@@ -1185,29 +1779,37 @@ document.getElementById('dna-mutate').addEventListener('click', () => {
   state.dnaSeq = res.mutatedSequence;
   state.dnaMutIdx = res.index;
   rebuildDna();
-  syncPanel();
+  const unlocked = syncPanel(true);
   panelReadout.textContent = res.explanationEs;
+  if (!unlocked) {
+    statusLine.textContent = `1A Mutación puntual aplicada en base ${res.index + 1}.`;
+  }
 });
 document.getElementById('dna-reset').addEventListener('click', () => {
   state.dnaSeq = getGenePreset(state.geneId).sequence;
   state.dnaMutIdx = -1;
   state.dnaTranscribing = false;
+  state.dnaProg = 0;
+  document.getElementById('dna-transcribe').dataset.active = 'false';
   rebuildDna();
-  syncPanel();
+  syncPanel(false);
 });
 
+// 1B Neuron
 document.getElementById('neuron-fire').addEventListener('click', () => {
   state.impulseActive = true;
   state.impulseT = 0;
   state.synapseProg = 0;
+  evaluateCurrentMission(true);
 });
 document.getElementById('neuron-demyelin').addEventListener('click', (e) => {
   state.demyelinated = !state.demyelinated;
   e.currentTarget.dataset.active = String(state.demyelinated);
   e.currentTarget.textContent = state.demyelinated ? 'Restaurar Mielina' : 'Simular Desmielinización';
-  syncPanel();
+  syncPanel(true);
 });
 
+// 1C Microscopy
 document.getElementById('micro-obj').addEventListener('change', (e) => {
   if (OBJECTIVE_PRESETS[e.target.value]) {
     state.microObj = e.target.value;
@@ -1224,7 +1826,7 @@ document.getElementById('micro-focus').addEventListener('input', (e) => {
   state.microFocusUm = Number(e.target.value);
   document.getElementById('micro-focus-val').textContent = `${state.microFocusUm.toFixed(1)} µm`;
   drawMicroscopyPlot();
-  syncPanel();
+  syncPanel(true);
 });
 document.getElementById('micro-sample').addEventListener('click', () => {
   loadSyntheticMicroSample(state.microSeed + 1, true);
@@ -1235,6 +1837,35 @@ document.getElementById('micro-upload').addEventListener('change', (e) => {
   e.target.value = '';
 });
 
+// 1D Cell & Mitosis
+document.getElementById('cell-type').addEventListener('change', (e) => {
+  state.cellType = e.target.value === CELL_TYPES.VEGETAL ? CELL_TYPES.VEGETAL : CELL_TYPES.ANIMAL;
+  rebuildCellScene();
+  syncPanel(true);
+});
+document.getElementById('mitosis-prog').addEventListener('input', (e) => {
+  state.mitosisProg = Number(e.target.value);
+  state.mitosisPlaying = false;
+  const playBtn = document.getElementById('mitosis-play');
+  playBtn.dataset.active = 'false';
+  playBtn.textContent = 'Animar Mitosis';
+  document.getElementById('mitosis-prog-val').textContent = `${Math.round(state.mitosisProg * 100)}%`;
+  rebuildCellScene();
+  syncPanel(true);
+});
+document.getElementById('mitosis-play').addEventListener('click', (e) => {
+  if (!state.mitosisPlaying && state.mitosisProg >= 0.99) {
+    state.mitosisProg = 0;
+    document.getElementById('mitosis-prog').value = '0';
+    document.getElementById('mitosis-prog-val').textContent = '0%';
+    rebuildCellScene();
+  }
+  state.mitosisPlaying = !state.mitosisPlaying;
+  e.currentTarget.dataset.active = String(state.mitosisPlaying);
+  e.currentTarget.textContent = state.mitosisPlaying ? 'Pausar Mitosis' : 'Animar Mitosis';
+});
+
+// 2A VSEPR
 document.querySelectorAll('.mol-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
     state.molId = btn.dataset.mol;
@@ -1243,31 +1874,89 @@ document.querySelectorAll('.mol-btn').forEach((btn) => {
       b.classList.toggle('btn-quiet', b !== btn);
     });
     rebuildVsepr(state.molId);
-    syncPanel();
+    syncPanel(true);
   });
 });
 document.getElementById('chem-temp').addEventListener('input', (e) => {
   state.chemTempK = Number(e.target.value);
   document.getElementById('chem-temp-val').textContent = `${state.chemTempK} K`;
-  syncPanel();
+  syncPanel(true);
 });
 
+// 2B Kinetics
 document.getElementById('kin-catalyst').addEventListener('click', (e) => {
   state.catalyzed = !state.catalyzed;
   e.currentTarget.dataset.active = String(state.catalyzed);
   catalystRing.visible = state.catalyzed;
-  syncPanel();
+  syncPanel(true);
 });
 document.getElementById('kin-temp').addEventListener('input', (e) => {
   state.kinTempK = Number(e.target.value);
   document.getElementById('kin-temp-val').textContent = `${state.kinTempK} K`;
-  syncPanel();
+  syncPanel(true);
 });
 document.getElementById('kin-reset').addEventListener('click', () => {
   resetKinetics();
-  syncPanel();
+  syncPanel(false);
 });
 
+// 2C Acid-Base pH
+document.getElementById('ph-acid').addEventListener('change', (e) => {
+  if (ACID_PRESETS[e.target.value]) {
+    state.phAcid = e.target.value;
+    rebuildPhScene();
+    syncPanel(true);
+  }
+});
+document.getElementById('ph-indicator').addEventListener('change', (e) => {
+  if (INDICATORS[e.target.value]) {
+    state.phIndicator = e.target.value;
+    rebuildPhScene();
+    syncPanel(true);
+  }
+});
+document.getElementById('ph-base-ml').addEventListener('input', (e) => {
+  state.phBaseMl = Number(e.target.value);
+  document.getElementById('ph-base-ml-val').textContent = `${state.phBaseMl.toFixed(1)} mL`;
+  rebuildPhScene();
+  syncPanel(true);
+});
+document.getElementById('ph-neutralize').addEventListener('click', () => {
+  state.phBaseMl = 0;
+  document.getElementById('ph-base-ml').value = '0';
+  document.getElementById('ph-base-ml-val').textContent = '0.0 mL';
+  rebuildPhScene();
+  syncPanel(false);
+});
+
+// 2D Ideal Gas
+document.getElementById('gas-species').addEventListener('change', (e) => {
+  if (GAS_SPECIES[e.target.value]) {
+    state.gasSpecies = e.target.value;
+    rebuildGasScene();
+    syncPanel(true);
+  }
+});
+document.getElementById('gas-vol').addEventListener('input', (e) => {
+  state.gasVolL = Number(e.target.value);
+  document.getElementById('gas-vol-val').textContent = `${state.gasVolL.toFixed(1)} L`;
+  rebuildGasScene();
+  syncPanel(true);
+});
+document.getElementById('gas-temp').addEventListener('input', (e) => {
+  state.gasTempK = Number(e.target.value);
+  document.getElementById('gas-temp-val').textContent = `${state.gasTempK} K`;
+  rebuildGasScene();
+  syncPanel(true);
+});
+document.getElementById('gas-moles').addEventListener('input', (e) => {
+  state.gasMoles = Number(e.target.value);
+  document.getElementById('gas-moles-val').textContent = `${state.gasMoles.toFixed(1)} mol`;
+  rebuildGasScene();
+  syncPanel(true);
+});
+
+// 3A Waves
 for (const [id, key, fmt] of [
   ['phys-freq', 'frequency', (v) => `${v.toFixed(1)} Hz`],
   ['phys-amp', 'amplitude', (v) => v.toFixed(2)],
@@ -1278,25 +1967,86 @@ for (const [id, key, fmt] of [
     const v = Number(e.target.value);
     state.waveParams[key] = v;
     document.getElementById(`${id}-val`).textContent = fmt(v);
-    syncPanel();
+    syncPanel(true);
   });
 }
 
+// 3B Kepler
 document.getElementById('kep-mass').addEventListener('input', (e) => {
   state.keplerGm = Number(e.target.value);
   document.getElementById('kep-mass-val').textContent = String(state.keplerGm);
-  syncPanel();
+  syncPanel(true);
 });
 document.getElementById('kep-vel').addEventListener('input', (e) => {
   state.keplerV0 = Number(e.target.value);
   document.getElementById('kep-vel-val').textContent = state.keplerV0.toFixed(2);
-  syncPanel();
+  syncPanel(true);
 });
 document.getElementById('kep-launch').addEventListener('click', () => {
   launchKepler();
-  syncPanel();
+  syncPanel(true);
 });
 
+// 3C Projectiles
+function resetProjPreview() {
+  const pm = computeProjectileMetrics(getProjectileState());
+  state.projPlaying = false;
+  state.projT = pm.flightTimeS * 0.36;
+  rebuildProjectileScene();
+  syncPanel(true);
+}
+document.getElementById('proj-world').addEventListener('change', (e) => {
+  if (GRAVITY_WORLDS[e.target.value]) {
+    state.projWorld = e.target.value;
+    resetProjPreview();
+  }
+});
+document.getElementById('proj-angle').addEventListener('input', (e) => {
+  state.projAngleDeg = Number(e.target.value);
+  document.getElementById('proj-angle-val').textContent = `${state.projAngleDeg}°`;
+  resetProjPreview();
+});
+document.getElementById('proj-v0').addEventListener('input', (e) => {
+  state.projV0 = Number(e.target.value);
+  document.getElementById('proj-v0-val').textContent = `${state.projV0.toFixed(1)} m/s`;
+  resetProjPreview();
+});
+document.getElementById('proj-target').addEventListener('input', (e) => {
+  state.projTargetM = Number(e.target.value);
+  document.getElementById('proj-target-val').textContent = `${state.projTargetM} m`;
+  resetProjPreview();
+});
+document.getElementById('proj-fire').addEventListener('click', () => {
+  state.projT = 0;
+  state.projPlaying = true;
+  lastProjRenderT = -1;
+  rebuildProjectileScene();
+  syncPanel(true);
+});
+
+// 3D Snell Optics
+document.getElementById('opt-m1').addEventListener('change', (e) => {
+  if (OPTICAL_MEDIA[e.target.value]) {
+    state.optM1 = e.target.value;
+    rebuildOpticsScene();
+    syncPanel(true);
+  }
+});
+document.getElementById('opt-m2').addEventListener('change', (e) => {
+  if (OPTICAL_MEDIA[e.target.value]) {
+    state.optM2 = e.target.value;
+    rebuildOpticsScene();
+    syncPanel(true);
+  }
+});
+document.getElementById('opt-angle').addEventListener('input', (e) => {
+  state.optAngleDeg = Number(e.target.value);
+  document.getElementById('opt-angle-val').textContent = `${state.optAngleDeg}°`;
+  rebuildOpticsScene();
+  syncPanel(true);
+});
+
+// Export & Shell actions
 document.getElementById('btn-export-csv').addEventListener('click', () => {
   const samples = telemetryLog.length > 0 ? telemetryLog : [buildTelemetrySample(clock.getElapsedTime())];
   const csv = serializeTelemetryCsv(samples);
@@ -1310,7 +2060,7 @@ document.getElementById('btn-export-json').addEventListener('click', () => {
   const json = serializeTelemetryJson({ module: state.exp, parameters: getShareableParams() }, samples);
   const filename = buildTelemetryFilename(state.exp, 'json');
   downloadTextFile(json, filename, 'application/json;charset=utf-8');
-  statusLine.textContent = `JSON v2.1.0 exportado (${samples.length} muestras SI): ${filename}`;
+  statusLine.textContent = `JSON exportado (${samples.length} muestras SI): ${filename}`;
 });
 
 document.getElementById('btn-share-link').addEventListener('click', async () => {
@@ -1334,13 +2084,11 @@ document.getElementById('btn-reel').addEventListener('click', (e) => {
   e.currentTarget.querySelector('span').textContent = active ? 'Salir 9:16' : 'Reel 9:16';
   setTimeout(resize, 60);
 });
-document.getElementById('btn-panel').addEventListener('click', () => {
-  infoPanel.classList.toggle('collapsed');
-  setTimeout(resize, 60);
+btnPanel.addEventListener('click', () => {
+  setPanelOpen(infoPanel.classList.contains('collapsed'));
 });
 document.getElementById('btn-close-panel').addEventListener('click', () => {
-  infoPanel.classList.add('collapsed');
-  setTimeout(resize, 60);
+  setPanelOpen(false);
 });
 
 function resize() {
@@ -1349,118 +2097,210 @@ function resize() {
   camera.aspect = w / Math.max(1, h);
   camera.updateProjectionMatrix();
   renderer.setSize(w, h, false);
+  updatePlotDockClearance();
 }
 window.addEventListener('resize', resize);
 
-// Boot (restore shareable URL state if present)
+// --- BOOT (RESTORE SHAREABLE URL STATE IF PRESENT) ---------------------------
 function applyInitialShareableState() {
   const resolved = resolveShareableState(window.location);
-  if (!resolved) {
-    rebuildDna();
-    loadSyntheticMicroSample(state.microSeed, false);
-    rebuildVsepr(state.molId);
-    resetKinetics();
-    launchKepler();
-    selectDiscipline('bio');
-    return;
-  }
 
-  const { moduleId, discipline, params } = resolved;
-  if (params.gene) {
-    try {
-      const preset = getGenePreset(params.gene);
-      state.geneId = preset.id;
-      state.dnaSeq = preset.sequence;
-      document.getElementById('dna-gene').value = preset.id;
-    } catch { /* ignore unknown gene */ }
-  }
-  if (params.demyelin === '1' || params.demyelin === 'true') {
-    state.demyelinated = true;
-    const btn = document.getElementById('neuron-demyelin');
-    btn.dataset.active = 'true';
-    btn.textContent = 'Restaurar Mielina';
-  }
-  if (params.obj && OBJECTIVE_PRESETS[params.obj]) {
-    state.microObj = params.obj;
-    document.getElementById('micro-obj').value = params.obj;
-  }
-  if (params.fluor && FLUOROPHORE_PRESETS[params.fluor]) {
-    state.microFluor = params.fluor;
-    document.getElementById('micro-fluor').value = params.fluor;
-  }
-  if (params.focus !== undefined && Number.isFinite(Number(params.focus))) {
-    state.microFocusUm = Math.max(-5, Math.min(5, Number(params.focus)));
-    document.getElementById('micro-focus').value = String(state.microFocusUm);
-    document.getElementById('micro-focus-val').textContent = `${state.microFocusUm.toFixed(1)} µm`;
-  }
-  if (params.mol) {
-    try {
-      const mol = getMolecule(params.mol);
-      state.molId = mol.id;
-      document.querySelectorAll('.mol-btn').forEach((b) => {
-        const isTarget = b.dataset.mol === mol.id;
-        b.classList.toggle('btn-solid', isTarget);
-        b.classList.toggle('btn-quiet', !isTarget);
-      });
-    } catch { /* ignore unknown molecule */ }
-  }
-  if (params.temp !== undefined) {
-    const temp = Number(params.temp);
-    if (Number.isFinite(temp)) {
-      if (moduleId === 'chem-kinetics') {
-        state.kinTempK = Math.max(250, Math.min(700, temp));
-        document.getElementById('kin-temp').value = String(state.kinTempK);
-        document.getElementById('kin-temp-val').textContent = `${state.kinTempK} K`;
-      } else {
-        state.chemTempK = Math.max(100, Math.min(800, temp));
-        document.getElementById('chem-temp').value = String(state.chemTempK);
-        document.getElementById('chem-temp-val').textContent = `${state.chemTempK} K`;
+  if (resolved) {
+    const { moduleId, discipline, params } = resolved;
+    if (params.mode === 'adv' || params.mode === 'advanced') {
+      state.hsMode = false;
+    }
+    if (params.gene) {
+      try {
+        const preset = getGenePreset(params.gene);
+        state.geneId = preset.id;
+        state.dnaSeq = preset.sequence;
+        document.getElementById('dna-gene').value = preset.id;
+      } catch { /* ignore unknown gene */ }
+    }
+    if (params.demyelin === '1' || params.demyelin === 'true') {
+      state.demyelinated = true;
+      const btn = document.getElementById('neuron-demyelin');
+      btn.dataset.active = 'true';
+      btn.textContent = 'Restaurar Mielina';
+    }
+    if (params.obj && OBJECTIVE_PRESETS[params.obj]) {
+      state.microObj = params.obj;
+      document.getElementById('micro-obj').value = params.obj;
+    }
+    if (params.fluor && FLUOROPHORE_PRESETS[params.fluor]) {
+      state.microFluor = params.fluor;
+      document.getElementById('micro-fluor').value = params.fluor;
+    }
+    if (params.focus !== undefined && Number.isFinite(Number(params.focus))) {
+      state.microFocusUm = Math.max(-5, Math.min(5, Number(params.focus)));
+      document.getElementById('micro-focus').value = String(state.microFocusUm);
+      document.getElementById('micro-focus-val').textContent = `${state.microFocusUm.toFixed(1)} µm`;
+    }
+    if (params.cell === CELL_TYPES.ANIMAL || params.cell === CELL_TYPES.VEGETAL) {
+      state.cellType = params.cell;
+      document.getElementById('cell-type').value = params.cell;
+    }
+    if (params.prog !== undefined && Number.isFinite(Number(params.prog))) {
+      state.mitosisProg = Math.max(0, Math.min(1, Number(params.prog)));
+      document.getElementById('mitosis-prog').value = String(state.mitosisProg);
+      document.getElementById('mitosis-prog-val').textContent = `${Math.round(state.mitosisProg * 100)}%`;
+    }
+    if (params.mol) {
+      try {
+        const mol = getMolecule(params.mol);
+        state.molId = mol.id;
+        document.querySelectorAll('.mol-btn').forEach((b) => {
+          const isTarget = b.dataset.mol === mol.id;
+          b.classList.toggle('btn-solid', isTarget);
+          b.classList.toggle('btn-quiet', !isTarget);
+        });
+      } catch { /* ignore unknown molecule */ }
+    }
+    if (params.temp !== undefined) {
+      const temp = Number(params.temp);
+      if (Number.isFinite(temp)) {
+        if (moduleId === 'chem-kinetics') {
+          state.kinTempK = Math.max(250, Math.min(600, temp));
+          document.getElementById('kin-temp').value = String(state.kinTempK);
+          document.getElementById('kin-temp-val').textContent = `${state.kinTempK} K`;
+        } else if (moduleId === 'chem-gas') {
+          state.gasTempK = Math.max(180, Math.min(650, temp));
+          document.getElementById('gas-temp').value = String(state.gasTempK);
+          document.getElementById('gas-temp-val').textContent = `${state.gasTempK} K`;
+        } else {
+          state.chemTempK = Math.max(100, Math.min(800, temp));
+          document.getElementById('chem-temp').value = String(state.chemTempK);
+          document.getElementById('chem-temp-val').textContent = `${state.chemTempK} K`;
+        }
       }
     }
-  }
-  if (params.cat === '1' || params.cat === 'true') {
-    state.catalyzed = true;
-    document.getElementById('kin-catalyst').dataset.active = 'true';
-    catalystRing.visible = true;
-  }
-  if (params.freq !== undefined && Number.isFinite(Number(params.freq))) {
-    state.waveParams.frequency = Math.max(0.5, Math.min(3.5, Number(params.freq)));
-    document.getElementById('phys-freq').value = String(state.waveParams.frequency);
-    document.getElementById('phys-freq-val').textContent = `${state.waveParams.frequency.toFixed(1)} Hz`;
-  }
-  if (params.amp !== undefined && Number.isFinite(Number(params.amp))) {
-    state.waveParams.amplitude = Math.max(0.2, Math.min(1.6, Number(params.amp)));
-    document.getElementById('phys-amp').value = String(state.waveParams.amplitude);
-    document.getElementById('phys-amp-val').textContent = state.waveParams.amplitude.toFixed(2);
-  }
-  if (params.phase !== undefined && Number.isFinite(Number(params.phase))) {
-    state.waveParams.phaseOffset = Math.max(0, Math.min(Math.PI, Number(params.phase)));
-    document.getElementById('phys-phase').value = String(state.waveParams.phaseOffset);
-    document.getElementById('phys-phase-val').textContent = `${Math.round((state.waveParams.phaseOffset * 180) / Math.PI)}°`;
-  }
-  if (params.sep !== undefined && Number.isFinite(Number(params.sep))) {
-    state.waveParams.sourceSeparation = Math.max(1.5, Math.min(7.5, Number(params.sep)));
-    document.getElementById('phys-sep').value = String(state.waveParams.sourceSeparation);
-    document.getElementById('phys-sep-val').textContent = `${state.waveParams.sourceSeparation.toFixed(1)} m`;
-  }
-  if (params.gm !== undefined && Number.isFinite(Number(params.gm))) {
-    state.keplerGm = Math.max(15, Math.min(60, Number(params.gm)));
-    document.getElementById('kep-mass').value = String(state.keplerGm);
-    document.getElementById('kep-mass-val').textContent = String(state.keplerGm);
-  }
-  if (params.v0 !== undefined && Number.isFinite(Number(params.v0))) {
-    state.keplerV0 = Math.max(1.2, Math.min(4.4, Number(params.v0)));
-    document.getElementById('kep-vel').value = String(state.keplerV0);
-    document.getElementById('kep-vel-val').textContent = state.keplerV0.toFixed(2);
+    if (params.cat === '1' || params.cat === 'true') {
+      state.catalyzed = true;
+      document.getElementById('kin-catalyst').dataset.active = 'true';
+      catalystRing.visible = true;
+    }
+    if (params.acid && ACID_PRESETS[params.acid.toUpperCase()]) {
+      state.phAcid = params.acid.toUpperCase();
+      document.getElementById('ph-acid').value = state.phAcid;
+    }
+    if (params.ind && INDICATORS[params.ind.toLowerCase()]) {
+      state.phIndicator = params.ind.toLowerCase();
+      document.getElementById('ph-indicator').value = state.phIndicator;
+    }
+    if (params.ml !== undefined && Number.isFinite(Number(params.ml))) {
+      state.phBaseMl = Math.max(0, Math.min(50, Number(params.ml)));
+      document.getElementById('ph-base-ml').value = String(state.phBaseMl);
+      document.getElementById('ph-base-ml-val').textContent = `${state.phBaseMl.toFixed(1)} mL`;
+    }
+    if (params.gas && GAS_SPECIES[params.gas.toUpperCase()]) {
+      state.gasSpecies = params.gas.toUpperCase();
+      document.getElementById('gas-species').value = state.gasSpecies;
+    }
+    if (params.vol !== undefined && Number.isFinite(Number(params.vol))) {
+      state.gasVolL = Math.max(6, Math.min(45, Number(params.vol)));
+      document.getElementById('gas-vol').value = String(state.gasVolL);
+      document.getElementById('gas-vol-val').textContent = `${state.gasVolL.toFixed(1)} L`;
+    }
+    if (params.mol !== undefined && moduleId === 'chem-gas' && Number.isFinite(Number(params.mol))) {
+      state.gasMoles = Math.max(0.4, Math.min(2.5, Number(params.mol)));
+      document.getElementById('gas-moles').value = String(state.gasMoles);
+      document.getElementById('gas-moles-val').textContent = `${state.gasMoles.toFixed(1)} mol`;
+    }
+    if (params.freq !== undefined && Number.isFinite(Number(params.freq))) {
+      state.waveParams.frequency = Math.max(0.8, Math.min(2.8, Number(params.freq)));
+      document.getElementById('phys-freq').value = String(state.waveParams.frequency);
+      document.getElementById('phys-freq-val').textContent = `${state.waveParams.frequency.toFixed(1)} Hz`;
+    }
+    if (params.amp !== undefined && Number.isFinite(Number(params.amp))) {
+      state.waveParams.amplitude = Math.max(0.3, Math.min(1.5, Number(params.amp)));
+      document.getElementById('phys-amp').value = String(state.waveParams.amplitude);
+      document.getElementById('phys-amp-val').textContent = state.waveParams.amplitude.toFixed(2);
+    }
+    if (params.phase !== undefined && Number.isFinite(Number(params.phase))) {
+      state.waveParams.phaseOffset = Math.max(0, Math.min(Math.PI, Number(params.phase)));
+      document.getElementById('phys-phase').value = String(state.waveParams.phaseOffset);
+      document.getElementById('phys-phase-val').textContent = `${Math.round((state.waveParams.phaseOffset * 180) / Math.PI)}°`;
+    }
+    if (params.sep !== undefined && Number.isFinite(Number(params.sep))) {
+      state.waveParams.sourceSeparation = Math.max(1.5, Math.min(7.0, Number(params.sep)));
+      document.getElementById('phys-sep').value = String(state.waveParams.sourceSeparation);
+      document.getElementById('phys-sep-val').textContent = `${state.waveParams.sourceSeparation.toFixed(1)} m`;
+    }
+    if (params.gm !== undefined && Number.isFinite(Number(params.gm))) {
+      state.keplerGm = Math.max(15, Math.min(60, Number(params.gm)));
+      document.getElementById('kep-mass').value = String(state.keplerGm);
+      document.getElementById('kep-mass-val').textContent = String(state.keplerGm);
+    }
+    if (params.v0 !== undefined && Number.isFinite(Number(params.v0))) {
+      if (moduleId === 'phys-projectile') {
+        state.projV0 = Math.max(8, Math.min(30, Number(params.v0)));
+        document.getElementById('proj-v0').value = String(state.projV0);
+        document.getElementById('proj-v0-val').textContent = `${state.projV0.toFixed(1)} m/s`;
+      } else {
+        state.keplerV0 = Math.max(1.2, Math.min(4.4, Number(params.v0)));
+        document.getElementById('kep-vel').value = String(state.keplerV0);
+        document.getElementById('kep-vel-val').textContent = state.keplerV0.toFixed(2);
+      }
+    }
+    if (params.world && GRAVITY_WORLDS[params.world.toUpperCase()]) {
+      state.projWorld = params.world.toUpperCase();
+      document.getElementById('proj-world').value = state.projWorld;
+    }
+    if (params.target !== undefined && Number.isFinite(Number(params.target))) {
+      state.projTargetM = Math.max(12, Math.min(45, Number(params.target)));
+      document.getElementById('proj-target').value = String(state.projTargetM);
+      document.getElementById('proj-target-val').textContent = `${state.projTargetM} m`;
+    }
+    if (params.m1 && OPTICAL_MEDIA[params.m1.toUpperCase()]) {
+      state.optM1 = params.m1.toUpperCase();
+      document.getElementById('opt-m1').value = state.optM1;
+    }
+    if (params.m2 && OPTICAL_MEDIA[params.m2.toUpperCase()]) {
+      state.optM2 = params.m2.toUpperCase();
+      document.getElementById('opt-m2').value = state.optM2;
+    }
+    if (params.ang !== undefined && Number.isFinite(Number(params.ang))) {
+      if (moduleId === 'phys-optics') {
+        state.optAngleDeg = Math.max(0, Math.min(80, Number(params.ang)));
+        document.getElementById('opt-angle').value = String(state.optAngleDeg);
+        document.getElementById('opt-angle-val').textContent = `${state.optAngleDeg}°`;
+      } else if (moduleId === 'phys-projectile') {
+        state.projAngleDeg = Math.max(15, Math.min(80, Number(params.ang)));
+        document.getElementById('proj-angle').value = String(state.projAngleDeg);
+        document.getElementById('proj-angle-val').textContent = `${state.projAngleDeg}°`;
+      }
+    }
+
+    rebuildDna();
+    loadSyntheticMicroSample(state.microSeed, false);
+    rebuildCellScene();
+    rebuildVsepr(state.molId);
+    resetKinetics();
+    rebuildPhScene();
+    rebuildGasScene();
+    launchKepler();
+    state.projT = computeProjectileMetrics(getProjectileState()).flightTimeS * 0.36;
+    rebuildProjectileScene();
+    rebuildOpticsScene();
+    setHsMode(state.hsMode, false);
+    selectDiscipline(discipline, moduleId);
+    return;
   }
 
   rebuildDna();
   loadSyntheticMicroSample(state.microSeed, false);
+  rebuildCellScene();
   rebuildVsepr(state.molId);
   resetKinetics();
+  rebuildPhScene();
+  rebuildGasScene();
   launchKepler();
-  selectDiscipline(discipline);
-  selectExperiment(moduleId);
+  state.projT = computeProjectileMetrics(getProjectileState()).flightTimeS * 0.36;
+  rebuildProjectileScene();
+  rebuildOpticsScene();
+  setHsMode(true, false);
+  selectDiscipline('bio');
 }
 
 applyInitialShareableState();
@@ -1473,6 +2313,7 @@ function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
   const t = clock.elapsedTime;
+  const spinScale = reducedMotion ? 0.15 : 1.0;
 
   if (state.movingCam) {
     const k = 1 - Math.exp(-dt * 5);
@@ -1482,7 +2323,7 @@ function animate() {
   }
 
   if (state.exp === 'bio-dna') {
-    groups['bio-dna'].rotation.y += dt * 0.34;
+    groups['bio-dna'].rotation.y += dt * 0.34 * spinScale;
     state.dnaProg = state.dnaTranscribing
       ? Math.min(dnaPairs.length + 2, state.dnaProg + dt * 2.8)
       : Math.max(0, state.dnaProg - dt * 5.5);
@@ -1501,9 +2342,17 @@ function animate() {
       }
     }
     const bucket = Math.round(state.dnaProg * 4);
-    if (anySep || bucket !== lastDnaBucket) { lastDnaBucket = bucket; updateDnaTubes(); }
+    if (anySep || bucket !== lastDnaBucket) {
+      lastDnaBucket = bucket;
+      updateDnaTubes();
+    }
+    if (state.dnaTranscribing && !completedMissions.has('bio-dna')) {
+      if (dnaPairs.length > 0 && state.dnaProg / dnaPairs.length >= 0.95) {
+        evaluateCurrentMission(true);
+      }
+    }
   } else if (state.exp === 'bio-neuron') {
-    groups['bio-neuron'].rotation.y += dt * 0.12;
+    groups['bio-neuron'].rotation.y += dt * 0.12 * spinScale;
     state.myelinFactor = THREE.MathUtils.lerp(state.myelinFactor, state.demyelinated ? 0.25 : 1.0, 1 - Math.exp(-dt * 5));
     myelinMat.opacity = 0.2 + state.myelinFactor * 0.72;
     for (const seg of myelinSegs) seg.scale.set(1, state.myelinFactor, state.myelinFactor);
@@ -1524,14 +2373,17 @@ function animate() {
             v.mesh.position.set(THREE.MathUtils.lerp(6.8, 7.9, loc), v.sy * loc, v.sz * loc);
           }
         }
-        if (state.synapseProg >= 1.1) { state.impulseActive = false; vesicles.forEach((v) => { v.mesh.visible = false; }); }
+        if (state.synapseProg >= 1.1) {
+          state.impulseActive = false;
+          vesicles.forEach((v) => { v.mesh.visible = false; });
+        }
       }
     }
     plotValue.textContent = `${Math.round(mv) > 0 ? '+' : ''}${Math.round(mv)} mV`;
     panelReadout.textContent = classifyPhase(state.impulseActive ? Math.min(1, state.impulseT) : 0).ionEs;
     drawOscilloscope(mv);
   } else if (state.exp === 'bio-microscopy') {
-    groups['bio-microscopy'].rotation.y += dt * 0.16;
+    groups['bio-microscopy'].rotation.y += dt * 0.16 * spinScale;
     microStageGroup.position.y = THREE.MathUtils.lerp(
       microStageGroup.position.y,
       state.microFocusUm * 0.08,
@@ -1541,14 +2393,31 @@ function animate() {
     const defocusSpread = 1 + defocus * 0.16;
     const defocusOpacity = Math.max(0.35, 0.92 - defocus * 0.1);
     for (const item of microCellMeshes) {
-      const pulse = 1 + Math.sin(t * 2.4 + item.phase) * 0.04;
+      const pulse = reducedMotion ? 1 : 1 + Math.sin(t * 2.4 + item.phase) * 0.04;
       const s = item.baseScale * defocusSpread * pulse;
       item.mesh.scale.set(s, 0.42 * item.baseScale, s);
       item.mesh.material.opacity = defocusOpacity;
     }
+  } else if (state.exp === 'bio-cell') {
+    groups['bio-cell'].rotation.y += dt * 0.1 * spinScale;
+    if (state.mitosisPlaying) {
+      state.mitosisProg = Math.min(1, state.mitosisProg + dt * 0.14);
+      document.getElementById('mitosis-prog').value = state.mitosisProg.toFixed(2);
+      document.getElementById('mitosis-prog-val').textContent = `${Math.round(state.mitosisProg * 100)}%`;
+      if (Math.abs(state.mitosisProg - lastMitosisRenderProg) >= 0.015 || state.mitosisProg >= 1) {
+        rebuildCellScene();
+        syncPanel(true);
+      }
+      if (state.mitosisProg >= 1) {
+        state.mitosisPlaying = false;
+        const playBtn = document.getElementById('mitosis-play');
+        playBtn.dataset.active = 'false';
+        playBtn.textContent = 'Animar Mitosis';
+      }
+    }
   } else if (state.exp === 'chem-vsepr') {
-    groups['chem-vsepr'].rotation.y += dt * 0.3;
-    const amp = Math.max(0, (state.chemTempK - 100) / 700) * 0.14;
+    groups['chem-vsepr'].rotation.y += dt * 0.3 * spinScale;
+    const amp = reducedMotion ? 0 : Math.max(0, (state.chemTempK - 100) / 700) * 0.14;
     for (const a of chemAtoms) {
       a.mesh.position.set(
         a.base.x + Math.sin(t * 20 + a.ph) * amp,
@@ -1557,9 +2426,9 @@ function animate() {
       );
     }
   } else if (state.exp === 'chem-kinetics') {
-    const speedScale = Math.sqrt(state.kinTempK / 300);
+    const speedScale = Math.sqrt(state.kinTempK / 300) * (reducedMotion ? 0.35 : 1);
     const prob = state.catalyzed ? 0.032 * speedScale : 0.0025 * speedScale;
-    catalystRing.rotation.y += dt * 0.7;
+    catalystRing.rotation.y += dt * 0.7 * spinScale;
     for (const p of kinParticles) {
       p.mesh.position.addScaledVector(p.vel, dt * speedScale);
       if (Math.abs(p.mesh.position.x) > 3.7) p.vel.x *= -1;
@@ -1573,10 +2442,17 @@ function animate() {
         m3Val.textContent = `${state.reactedCount}/32`;
       }
     }
+  } else if (state.exp === 'chem-ph') {
+    const stirBar = groups['chem-ph'].userData?.stirBar;
+    const ions = groups['chem-ph'].userData?.ions;
+    if (stirBar && !reducedMotion) stirBar.rotation.y += dt * 6.5;
+    if (ions && !reducedMotion) ions.rotation.y += dt * 0.25;
+  } else if (state.exp === 'chem-gas') {
+    updateGasParticles(groups['chem-gas'], dt * (reducedMotion ? 0.35 : 1), null);
   } else if (state.exp === 'phys-waves') {
-    updateWaves(t);
-  } else {
-    const step = stepKeplerOrbit(state.satPos, state.satVel, state.keplerGm, dt * 1.2);
+    updateWaves(t * (reducedMotion ? 0.25 : 1));
+  } else if (state.exp === 'phys-kepler') {
+    const step = stepKeplerOrbit(state.satPos, state.satVel, state.keplerGm, dt * 1.2 * (reducedMotion ? 0.4 : 1));
     state.satPos = step.pos;
     state.satVel = step.vel;
     satMesh.position.set(step.pos.x, step.pos.y, step.pos.z);
@@ -1584,6 +2460,27 @@ function animate() {
     if (state.trailPts.length > 260) state.trailPts.shift();
     trailGeo.setFromPoints(state.trailPts);
     if (Math.hypot(step.pos.x, step.pos.z) > 26) launchKepler();
+  } else if (state.exp === 'phys-projectile') {
+    if (state.projPlaying) {
+      const ps = getProjectileState();
+      const pm = computeProjectileMetrics(ps);
+      state.projT = Math.min(pm.flightTimeS, state.projT + dt);
+      if (state.projT - lastProjRenderT >= 0.045 || state.projT >= pm.flightTimeS) {
+        rebuildProjectileScene();
+        drawProjectileEnergyPlot(plotCtx, plotCanvas.width, plotCanvas.height, getProjectileState());
+      }
+      if (state.projT >= pm.flightTimeS) {
+        state.projPlaying = false;
+        syncPanel(true);
+      }
+    }
+  } else if (state.exp === 'phys-optics') {
+    const snell = groups['phys-optics'].userData?.snell;
+    if (snell?.totalInternalReflection && !reducedMotion && t - lastOpticsPulseT >= 0.08) {
+      lastOpticsPulseT = t;
+      state.optPulsePhase = (state.optPulsePhase + 0.05) % 1;
+      rebuildOpticsScene();
+    }
   }
 
   if (telemetryLastSampleT < 0 || t - telemetryLastSampleT >= 0.25) {

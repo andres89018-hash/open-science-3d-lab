@@ -1,0 +1,492 @@
+/**
+ * @fileoverview Pedagogia interactiva de Bachillerato para open-science-3d-lab v4.0.0.
+ * ES module puro, 0 dependencias externas y predicados deterministicos sobre telemetria SI.
+ */
+
+const MODULE_META = Object.freeze({
+  'bio-dna': Object.freeze({ titleEs: '1A · ADN y ARNm', areaEs: 'Biología' }),
+  'bio-neuron': Object.freeze({ titleEs: '1B · Neurona y Sinapsis', areaEs: 'Biología' }),
+  'bio-microscopy': Object.freeze({ titleEs: '1C · Microscopía y Bioimagen', areaEs: 'Biología' }),
+  'bio-cell': Object.freeze({ titleEs: '1D · Mitosis y Célula', areaEs: 'Biología' }),
+  'chem-vsepr': Object.freeze({ titleEs: '2A · VSEPR y Polaridad', areaEs: 'Química' }),
+  'chem-kinetics': Object.freeze({ titleEs: '2B · Cinética y Catálisis', areaEs: 'Química' }),
+  'chem-ph': Object.freeze({ titleEs: '2C · Escala de pH y Titulación', areaEs: 'Química' }),
+  'chem-gas': Object.freeze({ titleEs: '2D · Ley de los Gases Ideales', areaEs: 'Química' }),
+  'phys-waves': Object.freeze({ titleEs: '3A · Ondas 3D e Interferencia', areaEs: 'Física' }),
+  'phys-kepler': Object.freeze({ titleEs: '3B · Órbitas de Kepler', areaEs: 'Física' }),
+  'phys-projectile': Object.freeze({ titleEs: '3C · Movimiento Parabólico', areaEs: 'Física' }),
+  'phys-optics': Object.freeze({ titleEs: '3D · Óptica y Ley de Snell', areaEs: 'Física' }),
+});
+
+function deepFreeze(value) {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const key of Object.keys(value)) {
+      deepFreeze(value[key]);
+    }
+  }
+  return value;
+}
+
+function isFiniteNumber(value) {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+function sanitizeNoEmDash(text) {
+  return String(text ?? '')
+    .replace(/\u2014/g, ', ')
+    .replace(/\u2013/g, '-');
+}
+
+export const BACHILLERATO_GUIDES = deepFreeze({
+  'bio-dna': {
+    gradeLevelEs: 'Biología · 3.º a 5.º año',
+    everydayAnalogyEs:
+      'El ADN es el recetario maestro guardado en casa de la abuela: no sale de la cocina, así que le sacas una copia rápida (ARNm) para preparar la receta exacta. Si cambias una sola letra del texto, puede cambiar el plato completo.',
+    plainFormulaEs:
+      'Cada 3 letras del código (codón) indican qué aminoácido pegar en la proteína. Al copiarse a ARNm, la base T del ADN siempre se reemplaza por U.',
+    mission: {
+      id: '1A',
+      titleEs: 'Copia el gen o detecta una mutación',
+      goalEs: 'Transcribe el gen GFP completo o provoca una mutación puntual en HEMOGLOBINA.',
+      hintEs: 'Activa la transcripción hasta llegar al 95% o selecciona una base para mutarla.',
+      badgeEs: 'Decodificador Genético',
+    },
+    quiz: {
+      q: '¿Qué base reemplaza a la Timina (T) cuando el ADN se transcribe a ARNm?',
+      options: ['Uracilo (U)', 'Citosina (C)', 'Guanina (G)'],
+      correct: 0,
+      explain: 'En el ARNm, la Timina (T) del ADN se sustituye por Uracilo (U).',
+    },
+  },
+  'bio-neuron': {
+    gradeLevelEs: 'Biología · 4.º a 5.º año',
+    everydayAnalogyEs:
+      'Un impulso nervioso viaja como una chispa por un cable forrado: la mielina es la cinta aislante que permite saltar rápido de un tramo a otro. Sin ese forro, la señal se fuga y llega tarde.',
+    plainFormulaEs:
+      'La neurona dispara cuando su voltaje sube de -70 mV hasta el umbral de -55 mV y alcanza +40 mV. Con mielina la conducción saltatoria supera los 90 m/s.',
+    mission: {
+      id: '1B',
+      titleEs: 'Salva la neurona en 30s',
+      goalEs: 'Dispara el impulso eléctrico en la neurona o compara un axón sin mielina.',
+      hintEs: 'Pulsa el botón de disparo (neuron-fire) o activa el modo desmielinizado.',
+      badgeEs: 'Chispa Sináptica',
+    },
+    quiz: {
+      q: '¿Qué pasa con la velocidad del impulso si el axón pierde su capa de mielina?',
+      options: [
+        'Se duplica al instante',
+        'Cae bruscamente de ~95 m/s a ~12 m/s',
+        'No cambia en absoluto',
+      ],
+      correct: 1,
+      explain: 'Sin mielina se pierde la conducción saltatoria y la velocidad cae drásticamente.',
+    },
+  },
+  'bio-microscopy': {
+    gradeLevelEs: 'Biología · 3.º a 5.º año',
+    everydayAnalogyEs:
+      'Pasar de un lente seco a inmersión en aceite es como ponerte lentes de buceo bien pegados al agua en lugar de mirar desde afuera: el aceite evita que la luz se desvíe y aclara detalles diminutos.',
+    plainFormulaEs:
+      'Límite de detalle d = 0.61 · λ / NA: mientras mayor es la apertura del lente (NA = 1.40 en 100x aceite), más pequeña es la distancia mínima que logras distinguir.',
+    mission: {
+      id: '1C',
+      titleEs: 'Enfoque profesional 100x aceite',
+      goalEs: 'Cambia al objetivo 100x-oil, ajusta el plano focal y resuelve al menos 5 células.',
+      hintEs: 'Elige el objetivo 100x-oil con fluorescencia GFP y lleva el foco Z cerca de 0.',
+      badgeEs: 'Ojo de Microscopista',
+    },
+    quiz: {
+      q: '¿Por qué el objetivo 100x con aceite (NA = 1.40) muestra células mucho más nítidas?',
+      options: [
+        'Porque elimina la luz de la muestra',
+        'Porque aumenta NA y reduce el tamaño mínimo resoluble d',
+        'Porque hace más grandes las células físicamente',
+      ],
+      correct: 1,
+      explain: 'Al subir NA a 1.40 con aceite, d = 0.61 · λ / NA baja cerca de 0.22 µm y revela más detalle.',
+    },
+  },
+  'bio-cell': {
+    gradeLevelEs: 'Biología · 3.º a 5.º año',
+    everydayAnalogyEs:
+      'La mitosis es como hacer una mudanza repartiendo copias exactas de cada llave y documento en dos cajas iguales. En la célula vegetal se levanta una pared en el medio; en la animal se aprieta la cintura hasta separarse.',
+    plainFormulaEs:
+      'La división sigue 4 fases (Profase, Metafase, Anafase y Telofase) para que cada célula hija reciba exactamente el 100% del ADN original sin perder cromosomas.',
+    mission: {
+      id: '1D',
+      titleEs: 'Separa los cromosomas en Anafase',
+      goalEs: 'Avanza la mitosis hasta Anafase o explora una célula vegetal en división (>= 36%).',
+      hintEs: 'Desliza el progreso de la mitosis hasta Anafase o cambia el tipo a célula vegetal.',
+      badgeEs: 'Guardián del Ciclo Celular',
+    },
+    quiz: {
+      q: '¿En qué fase de la mitosis se separan las cromátidas hermanas hacia los polos opuestos?',
+      options: ['Profase', 'Metafase', 'Anafase'],
+      correct: 2,
+      explain: 'En la Anafase las fibras del huso tiran de las cromátidas hacia cada polo celular.',
+    },
+  },
+  'chem-vsepr': {
+    gradeLevelEs: 'Química · 3.º a 5.º año',
+    everydayAnalogyEs:
+      'Los electrones alrededor de un átomo son como pasajeros en una camionetica evitando rozarse: en el agua dos pares libres empujan los enlaces formando un ángulo (104.5°), mientras que el CO2 queda recto (180°).',
+    plainFormulaEs:
+      'La forma 3D depende de los enlaces y pares libres del átomo central. Además, al subir la temperatura (T en Kelvin), los átomos vibran con más energía.',
+    mission: {
+      id: '2A',
+      titleEs: 'Duelo molecular: H2O vs CO2',
+      goalEs: 'Explora la geometría lineal del CO2 o calienta la molécula polar de H2O a >= 500 K.',
+      hintEs: 'Selecciona CO2 en el selector o sube la temperatura de H2O hasta 500 K o más.',
+      badgeEs: 'Arquitecto Molecular',
+    },
+    quiz: {
+      q: '¿Por qué la molécula de agua (H2O) es doblada (~104.5°) y no recta como el CO2 (180°)?',
+      options: [
+        'Por los dos pares de electrones libres en el oxígeno que repelen los enlaces',
+        'Porque el hidrógeno pesa más que el oxígeno',
+        'Porque el agua tiene enlaces triples',
+      ],
+      correct: 0,
+      explain: 'Los dos pares libres sobre el oxígeno ocupan espacio extra y empujan los enlaces O-H.',
+    },
+  },
+  'chem-kinetics': {
+    gradeLevelEs: 'Química · 4.º a 5.º año',
+    everydayAnalogyEs:
+      'Reaccionar moléculas es como cruzar una loma en bicicleta: calentar es pedalear con más fuerza, y agregar un catalizador o enzima es abrir un túnel por debajo para cruzar mucho más rápido.',
+    plainFormulaEs:
+      'Rapidez según Arrhenius: mientras menor sea la barrera energética (Ea) gracias al catalizador y mayor la temperatura (T), más choques logran transformarse en producto.',
+    mission: {
+      id: '2B',
+      titleEs: 'Abre el túnel catalítico',
+      goalEs: 'Activa el catalizador y eleva la temperatura a 400 K o más para acelerar choques.',
+      hintEs: 'Marca el control kin-catalyst y sube el deslizador de temperatura hasta >= 400 K.',
+      badgeEs: 'Acelerador Químico',
+    },
+    quiz: {
+      q: '¿Cómo logra un catalizador acelerar una reacción química sin consumirse?',
+      options: [
+        'Aumentando la masa de los reactivos',
+        'Ofreciendo una ruta alternativa con menor energía de activación (Ea)',
+        'Enfriando el recipiente por debajo de 0 °C',
+      ],
+      correct: 1,
+      explain: 'El catalizador rebaja la barrera Ea para que más moléculas reaccionen por segundo.',
+    },
+  },
+  'chem-ph': {
+    gradeLevelEs: 'Química · 4.º a 5.º año',
+    everydayAnalogyEs:
+      'El pH mide qué tan ácida o jabonosa es una mezcla: el jugo de limón tiene pH bajo, el agua pura es neutra en 7 y el bicarbonato tiene pH alto. Al combinarlos en la medida justa se neutralizan.',
+    plainFormulaEs:
+      'Cada punto en la escala de pH cambia por 10 la concentración de iones ácidos [H+]. Al agregar base suficiente hasta el punto de equivalencia, la mezcla llega cerca de pH 7.',
+    mission: {
+      id: '2C',
+      titleEs: 'Punto de equivalencia exacto',
+      goalEs: 'Agrega más de 5 mL de base para neutralizar el ácido entre pH 6.7 y 7.5.',
+      hintEs: 'Dosifica la bureta poco a poco (> 5 mL) vigilando que el pH se estacione cerca de 7.0.',
+      badgeEs: 'Maestro de Titulación',
+    },
+    quiz: {
+      q: 'Si una solución pasa de pH 4 a pH 7 al añadir una base, ¿qué ocurrió con su acidez?',
+      options: [
+        'Se volvió neutra porque bajaron los iones ácidos [H+]',
+        'Se volvió 3 veces más ácida',
+        'El agua se evaporó por completo',
+      ],
+      correct: 0,
+      explain: 'Al añadir base se neutralizan los iones H+ hasta alcanzar el equilibrio neutro cerca de pH 7.',
+    },
+  },
+  'chem-gas': {
+    gradeLevelEs: 'Química · 4.º a 5.º año',
+    everydayAnalogyEs:
+      'Un gas atrapado funciona como una olla de presión o un caucho de bicicleta al sol: si reduces el espacio o subes el calor, las moléculas golpean las paredes con más fuerza y la presión sube.',
+    plainFormulaEs:
+      'P · V = n · R · T: la presión (P) aumenta cuando subes la temperatura (T) o agregas gas (n), y también sube cuando achicas el volumen (V) del pistón.',
+    mission: {
+      id: '2D',
+      titleEs: 'Presión crítica >= 2.5 atm',
+      goalEs: 'Comprime el recipiente o calienta el gas hasta medir al menos 2.5 atm de presión.',
+      hintEs: 'Reduce el volumen del cilindro o eleva la temperatura T en el panel de control.',
+      badgeEs: 'Domador de Presión',
+    },
+    quiz: {
+      q: 'Si mantienes la cantidad de gas y la temperatura constantes, ¿qué pasa al reducir el volumen a la mitad?',
+      options: [
+        'La presión cae a la mitad',
+        'La presión se duplica porque hay más choques contra las paredes',
+        'La presión siempre queda en 1 atm',
+      ],
+      correct: 1,
+      explain: 'Por la ley P · V = n · R · T, presión y volumen son inversamente proporcionales a T constante.',
+    },
+  },
+  'phys-waves': {
+    gradeLevelEs: 'Física · 4.º a 5.º año',
+    everydayAnalogyEs:
+      'Dos ondas cruzándose son como audífonos con cancelación de ruido o dos niños saltando en una cama elástica: si una ola sube justo cuando la otra baja (180°), ambas se anulan en el medio.',
+    plainFormulaEs:
+      'Longitud de onda λ = v / f (velocidad entre frecuencia). Cuando el desfase φ se acerca a π radianes (180°), las crestas chocan con valles y ocurre cancelación destructiva.',
+    mission: {
+      id: '3A',
+      titleEs: 'Modo cancelación de ruido',
+      goalEs: 'Ajusta el desfase de fase φ a >= 2.8 rad (cerca de π) para ver interferencia destructiva.',
+      hintEs: 'Mueve el control de fase cerca de 3.14 rad (180°) y observa cómo se aplana el centro.',
+      badgeEs: 'Ingeniero Acústico',
+    },
+    quiz: {
+      q: '¿Qué sucede en el centro cuando dos ondas iguales se encuentran exactamente en contrafase (180°)?',
+      options: [
+        'Se cancelan entre sí por interferencia destructiva',
+        'La amplitud se multiplica por cuatro',
+        'Se detiene el tiempo de la simulación',
+      ],
+      correct: 0,
+      explain: 'En contrafase (φ = π rad), la cresta de una onda suma exactamente con el valle de la otra.',
+    },
+  },
+  'phys-kepler': {
+    gradeLevelEs: 'Física · 4.º a 5.º año',
+    everydayAnalogyEs:
+      'Poner un satélite en órbita es como lanzar una piedra tan rápido que cae alrededor de la Tierra sin chocar nunca con el suelo. Si la lanzas aún más rápido, rompe el lazo y escapa al espacio.',
+    plainFormulaEs:
+      'La excentricidad (e) mide qué tan estirada es la órbita: e cerca de 0 es un círculo, entre 0 y 1 es un óvalo, y al superar la velocidad de escape √(2GM/r) la trayectoria queda abierta.',
+    mission: {
+      id: '3B',
+      titleEs: 'Órbita circular o fuga espacial',
+      goalEs: 'Logra una órbita casi circular (e < 0.08) o alcanza la velocidad de escape.',
+      hintEs: 'Ajusta la rapidez inicial kep-vel para redondear el óvalo o superar la velocidad de escape.',
+      badgeEs: 'Navegante Orbital',
+    },
+    quiz: {
+      q: '¿Qué pasa si un satélite supera la velocidad de escape √(2GM/r)?',
+      options: [
+        'Forma un círculo perfecto alrededor del planeta',
+        'Escapa por una trayectoria abierta y no regresa',
+        'Cae en línea recta hacia el centro',
+      ],
+      correct: 1,
+      explain: 'Al superar la velocidad de escape su energía total es positiva y vence la atracción gravitatoria.',
+    },
+  },
+  'phys-projectile': {
+    gradeLevelEs: 'Física · 3.º a 5.º año',
+    everydayAnalogyEs:
+      'Un tiro libre de fútbol o un batazo hacia las gradas mezcla dos viajes al mismo tiempo: avanza hacia adelante de forma pareja mientras la gravedad lo frena al subir y lo jala al bajar en arco.',
+    plainFormulaEs:
+      'El alcance horizontal crece con la rapidez inicial al cuadrado (v0²) y depende del ángulo de disparo (θ): sin fricción del aire, 45° logra la distancia máxima en suelo plano.',
+    mission: {
+      id: '3C',
+      titleEs: 'Tiro directo a la diana',
+      goalEs: 'Calibra el ángulo y la rapidez inicial v0 hasta impactar en el blanco.',
+      hintEs: 'Ajusta ángulo y velocidad inicial observando la curva parabólica hasta acertar la diana.',
+      badgeEs: 'Artillero Preciso',
+    },
+    quiz: {
+      q: 'En terreno plano y sin resistencia del aire, ¿qué ángulo logra el mayor alcance horizontal?',
+      options: ['15°', '45°', '85°'],
+      correct: 1,
+      explain: 'La función sin(2θ) alcanza su valor máximo cuando 2θ = 90°, es decir a 45°.',
+    },
+  },
+  'phys-optics': {
+    gradeLevelEs: 'Física · 4.º a 5.º año',
+    everydayAnalogyEs:
+      'Un pitillo en un vaso de agua se ve partido porque la luz cambia de velocidad al entrar al agua. Si la inclinas lo bastante desde adentro hacia el aire, rebota completa hacia adentro como en la fibra óptica.',
+    plainFormulaEs:
+      'Ley de Snell: n1 · sin(θ1) = n2 · sin(θ2). Cuando la luz intenta salir de un medio más denso (n1 > n2) con ángulo mayor al crítico, rebota al 100% en Reflexión Interna Total.',
+    mission: {
+      id: '3D',
+      titleEs: 'Activa la fibra óptica',
+      goalEs: 'Inclina el rayo desde un medio más denso hasta producir Reflexión Interna Total.',
+      hintEs: 'Usa n1 > n2 (por ejemplo vidrio o agua hacia aire) y aumenta el ángulo de incidencia.',
+      badgeEs: 'Maestro de Fibra Óptica',
+    },
+    quiz: {
+      q: '¿Qué condición es obligatoria para que ocurra Reflexión Interna Total como en una fibra óptica?',
+      options: [
+        'La luz debe viajar de un medio de mayor índice (n1) a uno menor (n2) superando el ángulo crítico',
+        'La luz debe entrar siempre completamente perpendicular (0°)',
+        'El rayo debe viajar del vacío hacia el diamante',
+      ],
+      correct: 0,
+      explain: 'Solo ocurre cuando n1 > n2 y el ángulo de incidencia supera el ángulo crítico arcsin(n2 / n1).',
+    },
+  },
+});
+
+/**
+ * Evalua de forma pura y determinista si la telemetria SI viva cumple la mision del modulo.
+ * @param {string} moduleId
+ * @param {Record<string, unknown>} [snapshot]
+ * @returns {boolean}
+ */
+export function evaluateMission(moduleId, snapshot = {}) {
+  const s = snapshot && typeof snapshot === 'object' ? snapshot : {};
+  switch (moduleId) {
+    case 'bio-dna':
+      return Boolean(
+        (isFiniteNumber(s.dnaMutIdx) && s.dnaMutIdx >= 0) ||
+          (isFiniteNumber(s.dnaProg) && s.dnaProg >= 0.95),
+      );
+    case 'bio-neuron':
+      return Boolean(s.impulseActive || s.demyelinated);
+    case 'bio-microscopy':
+      return Boolean(
+        s.microObj === '100x-oil' && isFiniteNumber(s.cellCount) && s.cellCount >= 5,
+      );
+    case 'bio-cell':
+      return Boolean(
+        s.mitosisStageId === 'anafase' ||
+          (s.cellType === 'vegetal' &&
+            isFiniteNumber(s.mitosisProgress) &&
+            s.mitosisProgress >= 0.36),
+      );
+    case 'chem-vsepr':
+      return (
+        Boolean(
+          s.molId === 'H2O' && isFiniteNumber(s.chemTempK) && s.chemTempK >= 500,
+        ) || Boolean(s.molId === 'CO2')
+      );
+    case 'chem-kinetics':
+      return Boolean(
+        s.catalyzed && isFiniteNumber(s.kinTempK) && s.kinTempK >= 400,
+      );
+    case 'chem-ph':
+      return Boolean(
+        isFiniteNumber(s.ph) &&
+          s.ph >= 6.7 &&
+          s.ph <= 7.5 &&
+          isFiniteNumber(s.baseAddedMl) &&
+          s.baseAddedMl > 5,
+      );
+    case 'chem-gas':
+      return Boolean(isFiniteNumber(s.pressureAtm) && s.pressureAtm >= 2.5);
+    case 'phys-waves':
+      return Boolean(isFiniteNumber(s.phaseRad) && s.phaseRad >= 2.8);
+    case 'phys-kepler':
+      return Boolean(
+        s.regime === 'escape' ||
+          (isFiniteNumber(s.eccentricity) && s.eccentricity < 0.08),
+      );
+    case 'phys-projectile':
+      return Boolean(s.hitsTarget === true);
+    case 'phys-optics':
+      return Boolean(s.totalInternalReflection === true);
+    default:
+      return false;
+  }
+}
+
+function escapeMarkdownCell(value) {
+  return sanitizeNoEmDash(value).replace(/\|/g, '\\|').replace(/\r?\n/g, ' ').trim();
+}
+
+function formatMetricRows(metrics) {
+  if (!Array.isArray(metrics) || metrics.length === 0) {
+    return ['| Sin mediciones registradas | Ajusta los controles 3D para capturar telemetría SI |'];
+  }
+  const rows = [];
+  for (const item of metrics) {
+    if (Array.isArray(item)) {
+      const label = escapeMarkdownCell(item[0] ?? 'Parámetro');
+      const val = escapeMarkdownCell(item[1] ?? '');
+      rows.push(`| ${label} | ${val} |`);
+      continue;
+    }
+    if (item && typeof item === 'object') {
+      const label = escapeMarkdownCell(item.label ?? item.name ?? item.metric ?? 'Parámetro');
+      const rawVal = item.value ?? item.val ?? '';
+      const unit = item.unit ? ` ${item.unit}` : '';
+      const val = escapeMarkdownCell(`${rawVal}${unit}`.trim());
+      rows.push(`| ${label} | ${val} |`);
+      continue;
+    }
+    if (item !== undefined && item !== null && String(item).trim() !== '') {
+      rows.push(`| Registro | ${escapeMarkdownCell(item)} |`);
+    }
+  }
+  return rows.length > 0
+    ? rows
+    : ['| Sin mediciones registradas | Ajusta los controles 3D para capturar telemetría SI |'];
+}
+
+/**
+ * Genera una Ficha de Laboratorio en Markdown lista para entregar o imprimir (0 rayas largas).
+ * @param {object} [params]
+ * @returns {string}
+ */
+export function generateStudentLabReportMarkdown({
+  studentName = 'Estudiante',
+  moduleId,
+  metrics = [],
+  readout = '',
+  missionCompleted = false,
+  completedCount = 0,
+  shareUrl = '',
+  exportedAt = new Date().toISOString(),
+} = {}) {
+  const modKey = MODULE_META[moduleId] ? moduleId : 'bio-dna';
+  const meta = MODULE_META[modKey];
+  const guide = BACHILLERATO_GUIDES[modKey];
+
+  const cleanStudent = sanitizeNoEmDash(studentName || 'Estudiante').trim() || 'Estudiante';
+  const cleanDate = sanitizeNoEmDash(exportedAt || new Date().toISOString()).trim();
+  const safeCompleted = Number.isFinite(Number(completedCount))
+    ? Math.max(0, Math.min(12, Math.trunc(Number(completedCount))))
+    : 0;
+  const cleanReadout = sanitizeNoEmDash(readout).trim();
+  const cleanShareUrl = sanitizeNoEmDash(shareUrl).trim();
+
+  const missionStatusText = missionCompleted
+    ? `Completada (Insignia: ${guide.mission.badgeEs})`
+    : `En progreso (Pista: ${guide.mission.hintEs})`;
+
+  const lines = [
+    `# Ficha de Laboratorio: ${meta.titleEs}`,
+    '',
+    `- **Estudiante:** ${cleanStudent}`,
+    `- **Área y nivel:** ${guide.gradeLevelEs}`,
+    `- **Fecha:** ${cleanDate}`,
+    `- **Racha de misiones:** ${safeCompleted}/12`,
+    '',
+    '## En tu día a día',
+    guide.everydayAnalogyEs,
+    '',
+    '## Idea clave y fórmula sencilla',
+    guide.plainFormulaEs,
+    '',
+    '## Mediciones SI obtenidas',
+    '| Variable / Indicador | Valor medido |',
+    '| --- | --- |',
+    ...formatMetricRows(metrics),
+  ];
+
+  if (cleanReadout) {
+    lines.push('', `**Lectura del laboratorio:** ${cleanReadout}`);
+  }
+
+  lines.push(
+    '',
+    `## Misión Interactiva (${guide.mission.id}): ${guide.mission.titleEs}`,
+    `- **Objetivo:** ${guide.mission.goalEs}`,
+    `- **Estado:** ${missionStatusText}`,
+    '',
+    '## Pregunta de reflexión',
+    `**${guide.quiz.q}**`,
+    '',
+    `- [ ] A) ${guide.quiz.options[0]}`,
+    `- [ ] B) ${guide.quiz.options[1]}`,
+    `- [ ] C) ${guide.quiz.options[2]}`,
+    '',
+    '**Tu explicación breve:** _Escribe aquí por qué elegiste esa respuesta usando tus mediciones._',
+    '',
+    '## Enlace reproducible del experimento',
+    cleanShareUrl ? `- ${cleanShareUrl}` : '- Sin enlace adjunto (exportado en modo local)',
+    '',
+  );
+
+  return sanitizeNoEmDash(lines.join('\n'));
+}

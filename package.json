@@ -1,7 +1,7 @@
 {
   "name": "open-science-3d-lab",
-  "version": "3.0.0",
-  "description": "Unified interactive 3D Open Science Lab (Biology DNA/Neuron/Microscopy, VSEPR & Kinetics Chemistry, 3D Wave & Kepler Physics) + zero-dep wet-lab CLI.",
+  "version": "4.0.0",
+  "description": "Unified interactive 12-module 3D Open Science Lab (Bachillerato + SI rigor) with deterministic missions, microscopy Otsu counting, and zero-dep wet-lab CLI.",
   "license": "Apache-2.0",
   "author": "Andrés Valero",
   "type": "module",
