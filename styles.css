@@ -116,6 +116,8 @@ html, body {
   margin-bottom: 4px;
 }
 .plot-head strong { color: var(--accent); font-size: 0.75rem; }
+#live-plot { display: block; border-radius: 6px; }
+.plot-wrap.micro-mode #live-plot { width: 236px; height: 148px; image-rendering: pixelated; }
 
 .controls-dock {
   position: absolute;

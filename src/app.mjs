@@ -17,6 +17,14 @@ import {
 } from './science/genetics.mjs';
 import { classifyPhase, conductionMetrics, membranePotentialMv } from './science/neuron.mjs';
 import {
+  FLUOROPHORE_PRESETS,
+  OBJECTIVE_PRESETS,
+  computeOptics,
+  generateSyntheticSlide,
+  segmentBioImage,
+} from './science/microscopy.mjs';
+import { parseGrayscaleMatrix } from './science/assays.mjs';
+import {
   DEFAULT_WAVE_PARAMS,
   interferenceType,
   orbitalMetrics,
@@ -38,6 +46,7 @@ const EXPERIMENTS = {
   bio: [
     { id: 'bio-dna', label: '1A · ADN y ARNm' },
     { id: 'bio-neuron', label: '1B · Neurona y Sinapsis' },
+    { id: 'bio-microscopy', label: '1C · Microscopía y Bioimagen' },
   ],
   chem: [
     { id: 'chem-vsepr', label: '2A · VSEPR y Polaridad' },
@@ -61,6 +70,16 @@ const QUIZZES = {
     options: ['Aumenta al doble', 'Cae drásticamente (~95 a ~12 m/s)', 'Se mantiene igual'],
     correct: 1,
     explain: 'Correcto: sin mielina se pierde la conducción saltatoria y cae la velocidad.',
+  },
+  'bio-microscopy': {
+    q: 'Según el límite de difracción de Abbe (d = 0.61·λ / NA), ¿por qué un objetivo 100x de inmersión en aceite (NA = 1.40) resuelve detalles más finos?',
+    options: [
+      'Porque el aceite reduce la longitud de onda λ a cero',
+      'Porque aumenta la apertura numérica NA y disminuye la distancia mínima resoluble d',
+      'Porque elimina por completo la difracción de la luz',
+    ],
+    correct: 1,
+    explain: 'Correcto: al aumentar NA hasta 1.40 con aceite (n = 1.515), d = 0.61·λ / NA disminuye a ~0.22 µm.',
   },
   'chem-vsepr': {
     q: '¿Por qué el H₂O tiene un ángulo de 104.5° y no 180° como el CO₂?',
@@ -133,6 +152,15 @@ const state = {
   impulseT: 0,
   synapseProg: 0,
   oscHistory: new Array(110).fill(-70),
+  // 1C Microscopy
+  microObj: '40x',
+  microFluor: 'GFP',
+  microFocusUm: 0,
+  microSeed: 42,
+  microSourceLabel: 'Muestra sintética (#42)',
+  microSource: null,
+  microOptics: null,
+  microSeg: null,
   // 2A VSEPR
   molId: 'H2O',
   chemTempK: 300,
@@ -194,6 +222,7 @@ function makePhysMat(hex, emissiveIntensity = 0.14) {
 const groups = {
   'bio-dna': new THREE.Group(),
   'bio-neuron': new THREE.Group(),
+  'bio-microscopy': new THREE.Group(),
   'chem-vsepr': new THREE.Group(),
   'chem-kinetics': new THREE.Group(),
   'phys-waves': new THREE.Group(),
@@ -302,6 +331,352 @@ const vesicles = Array.from({ length: 20 }, () => {
   nGroup.add(m);
   return { mesh: m, sy: (Math.random() - 0.5) * 1.0, sz: (Math.random() - 0.5) * 1.0, delay: Math.random() * 0.3 };
 });
+
+// ─── 1C: OPTICAL MICROSCOPY & BIOIMAGE SEGMENTATION ───────────────────────────
+const mGroup = groups['bio-microscopy'];
+const microStageGroup = new THREE.Group();
+mGroup.add(microStageGroup);
+
+// Mechanical stage base & aperture ring
+const stagePlate = new THREE.Mesh(
+  new THREE.BoxGeometry(8.2, 0.32, 6.2),
+  new THREE.MeshPhysicalMaterial({ color: 0x1e293b, roughness: 0.38, metalness: 0.55 }),
+);
+stagePlate.position.set(0, -0.35, 0);
+microStageGroup.add(stagePlate);
+
+// Glass specimen slide & coverslip
+const glassSlideMat = new THREE.MeshPhysicalMaterial({
+  color: 0xe2e8f0,
+  roughness: 0.08,
+  metalness: 0.05,
+  transmission: 0.45,
+  transparent: true,
+  opacity: 0.38,
+  clearcoat: 1.0,
+});
+const glassSlide = new THREE.Mesh(new THREE.BoxGeometry(6.6, 0.14, 4.4), glassSlideMat);
+glassSlide.position.set(0, -0.08, 0);
+microStageGroup.add(glassSlide);
+
+const coverSlip = new THREE.Mesh(
+  new THREE.BoxGeometry(3.8, 0.04, 3.8),
+  new THREE.MeshPhysicalMaterial({ color: 0xbae6fd, roughness: 0.05, transparent: true, opacity: 0.24 }),
+);
+coverSlip.position.set(0, 0.12, 0);
+microStageGroup.add(coverSlip);
+
+// Stage clips
+const clipMat = new THREE.MeshPhysicalMaterial({ color: 0x94a3b8, roughness: 0.25, metalness: 0.85 });
+for (const side of [-1, 1]) {
+  const clip = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.08, 2.2), clipMat);
+  clip.position.set(side * 2.75, 0.03, 0);
+  microStageGroup.add(clip);
+}
+
+// Segmented 3D cells container on the specimen slide
+const microCellsGroup = new THREE.Group();
+microStageGroup.add(microCellsGroup);
+const microCellGeo = new THREE.SphereGeometry(0.14, 16, 14);
+let microCellMeshes = [];
+
+// Objective turret & active barrel above the slide
+const microTurretGroup = new THREE.Group();
+microTurretGroup.position.set(0, 3.5, 0);
+mGroup.add(microTurretGroup);
+const turretDisk = new THREE.Mesh(
+  new THREE.CylinderGeometry(1.7, 1.55, 0.42, 32),
+  new THREE.MeshPhysicalMaterial({ color: 0x334155, roughness: 0.3, metalness: 0.72 }),
+);
+turretDisk.position.y = 0.85;
+microTurretGroup.add(turretDisk);
+
+const objBarrelMat = new THREE.MeshPhysicalMaterial({ color: 0xe2e8f0, roughness: 0.22, metalness: 0.82 });
+const objBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.42, 1.65, 28), objBarrelMat);
+objBarrel.position.y = -0.1;
+microTurretGroup.add(objBarrel);
+
+const objRingMat = makePhysMat(0x22c55e, 0.45);
+const objColorRing = new THREE.Mesh(new THREE.TorusGeometry(0.53, 0.055, 12, 32), objRingMat);
+objColorRing.rotation.x = Math.PI / 2;
+objColorRing.position.y = 0.15;
+microTurretGroup.add(objColorRing);
+
+const objTip = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.38, 0.24, 0.55, 24),
+  new THREE.MeshPhysicalMaterial({ color: 0x0f172a, roughness: 0.2, metalness: 0.88 }),
+);
+objTip.position.y = -1.18;
+microTurretGroup.add(objTip);
+
+// Condenser lens & illumination cone below slide
+const condenserLens = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.75, 0.95, 0.65, 24),
+  new THREE.MeshPhysicalMaterial({ color: 0x334155, roughness: 0.3, metalness: 0.75 }),
+);
+condenserLens.position.set(0, -1.75, 0);
+mGroup.add(condenserLens);
+
+const microBeamMat = new THREE.MeshBasicMaterial({
+  color: 0x22c55e,
+  transparent: true,
+  opacity: 0.22,
+  side: THREE.DoubleSide,
+  depthWrite: false,
+});
+const microBeamCone = new THREE.Mesh(new THREE.ConeGeometry(1.55, 2.2, 32, 1, true), microBeamMat);
+microBeamCone.position.set(0, -0.75, 0);
+microBeamCone.rotation.x = Math.PI;
+mGroup.add(microBeamCone);
+
+const microUpperBeam = new THREE.Mesh(new THREE.ConeGeometry(1.35, 2.0, 32, 1, true), microBeamMat);
+microUpperBeam.position.set(0, 1.15, 0);
+mGroup.add(microUpperBeam);
+
+function hexToRgb(hex) {
+  const clean = hex.replace('#', '');
+  const n = parseInt(clean, 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+function rebuildMicroCells3D() {
+  while (microCellsGroup.children.length > 0) {
+    const child = microCellsGroup.children[0];
+    microCellsGroup.remove(child);
+    if (child.material?.dispose) child.material.dispose();
+  }
+  microCellMeshes = [];
+  const seg = state.microSeg;
+  if (!seg) return;
+
+  const fluor = FLUOROPHORE_PRESETS[state.microFluor] || FLUOROPHORE_PRESETS.GFP;
+  const colorHex = state.microFluor === 'BRIGHTFIELD' ? '#6366f1' : fluor.colorHex;
+  const colorInt = parseInt(colorHex.replace('#', ''), 16);
+  const beamInt = parseInt(fluor.colorHex.replace('#', ''), 16);
+  microBeamMat.color.setHex(beamInt);
+  objRingMat.color.setHex(beamInt);
+  objRingMat.emissive.setHex(beamInt);
+
+  const slideSpan = 3.35;
+  const maxCellsToRender = Math.min(seg.cells.length, 180);
+  for (let i = 0; i < maxCellsToRender; i++) {
+    const c = seg.cells[i];
+    const nx = c.centroidX / Math.max(1, seg.width) - 0.5;
+    const nz = c.centroidY / Math.max(1, seg.height) - 0.5;
+    const radiusScale = Math.max(0.45, Math.min(2.2, Math.sqrt(c.areaPx / Math.PI) / 4.2));
+    const mat = makePhysMat(colorInt, state.microFluor === 'BRIGHTFIELD' ? 0.18 : 0.72);
+    mat.transparent = true;
+    mat.opacity = 0.92;
+    const mesh = new THREE.Mesh(microCellGeo, mat);
+    mesh.position.set(nx * slideSpan, 0.05, nz * slideSpan);
+    mesh.scale.set(radiusScale, 0.42 * radiusScale, radiusScale);
+    microCellsGroup.add(mesh);
+    microCellMeshes.push({ mesh, baseScale: radiusScale, phase: i * 0.45 });
+  }
+}
+
+function drawMicroscopyPlot() {
+  const src = state.microSource;
+  const seg = state.microSeg;
+  const optics = state.microOptics;
+  if (!src || !seg || !optics) return;
+
+  const w = plotCanvas.width;
+  const h = plotCanvas.height;
+  plotCtx.fillStyle = '#04070d';
+  plotCtx.fillRect(0, 0, w, h);
+
+  const fluor = FLUOROPHORE_PRESETS[state.microFluor] || FLUOROPHORE_PRESETS.GFP;
+  const [fr, fg, fb] = hexToRgb(fluor.colorHex);
+  const off = document.createElement('canvas');
+  off.width = src.width;
+  off.height = src.height;
+  const offCtx = off.getContext('2d');
+  const imgData = offCtx.createImageData(src.width, src.height);
+  const pxCount = src.width * src.height;
+  const isBrightfield = state.microFluor === 'BRIGHTFIELD';
+
+  for (let i = 0; i < pxCount; i++) {
+    const o = i * 4;
+    let gVal;
+    if (src.channels === 4) {
+      gVal = Math.round(0.2126 * src.data[o] + 0.7152 * src.data[o + 1] + 0.0722 * src.data[o + 2]);
+    } else {
+      gVal = src.data[i];
+    }
+    const inMask = seg.mask[i] === 1;
+    if (isBrightfield) {
+      const inv = 240 - gVal * 0.75;
+      imgData.data[o] = inMask ? Math.max(25, inv - 70) : inv;
+      imgData.data[o + 1] = inMask ? Math.max(30, inv - 55) : inv;
+      imgData.data[o + 2] = inMask ? Math.min(255, inv + 35) : inv;
+    } else {
+      const norm = gVal / 255;
+      imgData.data[o] = Math.min(255, Math.round(fr * norm + (inMask ? 28 : 0)));
+      imgData.data[o + 1] = Math.min(255, Math.round(fg * norm + (inMask ? 28 : 0)));
+      imgData.data[o + 2] = Math.min(255, Math.round(fb * norm + (inMask ? 28 : 0)));
+    }
+    imgData.data[o + 3] = 255;
+  }
+  offCtx.putImageData(imgData, 0, 0);
+
+  const blurPx = Math.abs(state.microFocusUm) * 0.65;
+  plotCtx.save();
+  if ('filter' in plotCtx) {
+    plotCtx.filter = blurPx > 0.05 ? `blur(${blurPx.toFixed(1)}px)` : 'none';
+  }
+  plotCtx.drawImage(off, 0, 0, w, h);
+  plotCtx.restore();
+
+  // Draw detected cell centroid crosshairs
+  const sx = w / Math.max(1, src.width);
+  const sy = h / Math.max(1, src.height);
+  plotCtx.strokeStyle = 'rgba(248, 250, 252, 0.75)';
+  plotCtx.lineWidth = 1;
+  for (let i = 0; i < Math.min(seg.cells.length, 60); i++) {
+    const c = seg.cells[i];
+    const cx = c.centroidX * sx;
+    const cy = c.centroidY * sy;
+    plotCtx.beginPath();
+    plotCtx.moveTo(cx - 2.5, cy);
+    plotCtx.lineTo(cx + 2.5, cy);
+    plotCtx.moveTo(cx, cy - 2.5);
+    plotCtx.lineTo(cx, cy + 2.5);
+    plotCtx.stroke();
+  }
+
+  // Calibrated µm scale bar
+  const barPx = Math.max(18, Math.min(w - 24, Math.round(optics.scaleBar.widthPx * sx)));
+  const bx = w - barPx - 10;
+  const by = h - 12;
+  plotCtx.fillStyle = 'rgba(7, 10, 15, 0.75)';
+  plotCtx.fillRect(bx - 5, by - 14, barPx + 10, 20);
+  plotCtx.fillStyle = '#f8fafc';
+  plotCtx.fillRect(bx, by, barPx, 3);
+  plotCtx.font = '600 10px "JetBrains Mono", monospace';
+  plotCtx.textAlign = 'center';
+  plotCtx.fillText(optics.scaleBar.label, bx + barPx / 2, by - 4);
+}
+
+function recomputeMicroscopy() {
+  if (!state.microSource) {
+    loadSyntheticMicroSample(state.microSeed, false);
+    return;
+  }
+  const obj = OBJECTIVE_PRESETS[state.microObj] || OBJECTIVE_PRESETS['40x'];
+  const fluor = FLUOROPHORE_PRESETS[state.microFluor] || FLUOROPHORE_PRESETS.GFP;
+  const optics = computeOptics({
+    magnification: obj.magnification,
+    na: obj.na,
+    wavelengthNm: fluor.wavelengthNm,
+    refractiveIndex: obj.refractiveIndex,
+    viewportWidthPx: state.microSource.width,
+  });
+  const channelMode =
+    state.microFluor === 'GFP'
+      ? 'green'
+      : state.microFluor === 'DAPI'
+        ? 'blue'
+        : state.microFluor === 'MCHERRY'
+          ? 'red'
+          : 'luma';
+  const seg = segmentBioImage({
+    data: state.microSource.data,
+    width: state.microSource.width,
+    height: state.microSource.height,
+    channels: state.microSource.channels,
+    channelMode: state.microSource.channels === 4 ? channelMode : 'auto',
+    invert: state.microFluor === 'BRIGHTFIELD' && state.microSource.channels === 4,
+    umPerPixel: optics.umPerPixel,
+  });
+  state.microOptics = optics;
+  state.microSeg = seg;
+  rebuildMicroCells3D();
+  if (state.exp === 'bio-microscopy') {
+    drawMicroscopyPlot();
+    syncPanel();
+  }
+}
+
+function loadSyntheticMicroSample(seed = state.microSeed, shouldSync = true) {
+  state.microSeed = seed;
+  const slide = generateSyntheticSlide({
+    width: 128,
+    height: 128,
+    cellCount: 14 + (seed % 9),
+    radiusPx: 5,
+    seed,
+  });
+  state.microSource = {
+    width: slide.width,
+    height: slide.height,
+    data: slide.gray,
+    channels: 1,
+  };
+  state.microSourceLabel = `Muestra sintética (#${seed})`;
+  recomputeMicroscopy();
+  if (shouldSync && state.exp === 'bio-microscopy') {
+    syncPanel();
+  }
+}
+
+async function handleMicroscopyUpload(file) {
+  if (!file) return;
+  const lower = file.name.toLowerCase();
+  try {
+    if (lower.endsWith('.pgm') || lower.endsWith('.csv') || lower.endsWith('.txt')) {
+      const buf = await file.arrayBuffer();
+      const parsed = parseGrayscaleMatrix(new Uint8Array(buf));
+      state.microSource = {
+        width: parsed.width,
+        height: parsed.height,
+        data: parsed.gray,
+        channels: 1,
+      };
+      state.microSourceLabel = `${file.name} (${parsed.width}×${parsed.height})`;
+      recomputeMicroscopy();
+      return;
+    }
+
+    let bmp = null;
+    if (typeof createImageBitmap === 'function') {
+      bmp = await createImageBitmap(file);
+    } else {
+      bmp = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('No se pudo leer la imagen.'));
+        reader.onload = () => {
+          const img = new Image();
+          img.onerror = () => reject(new Error('Formato de imagen no soportado.'));
+          img.onload = () => resolve(img);
+          img.src = String(reader.result);
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+    const maxDim = 256;
+    const scale = Math.min(1, maxDim / Math.max(bmp.width, bmp.height));
+    const w = Math.max(16, Math.round(bmp.width * scale));
+    const h = Math.max(16, Math.round(bmp.height * scale));
+    const off = document.createElement('canvas');
+    off.width = w;
+    off.height = h;
+    const ctx = off.getContext('2d');
+    ctx.drawImage(bmp, 0, 0, w, h);
+    if (typeof bmp.close === 'function') bmp.close();
+    const imgData = ctx.getImageData(0, 0, w, h);
+    state.microSource = {
+      width: w,
+      height: h,
+      data: imgData.data,
+      channels: 4,
+    };
+    state.microSourceLabel = `${file.name} (${w}×${h})`;
+    recomputeMicroscopy();
+  } catch (err) {
+    statusLine.textContent = `Error al analizar bioimagen: ${err.message}`;
+  }
+}
 
 // ─── 2A: VSEPR ────────────────────────────────────────────────────────────────
 let chemAtoms = [];
@@ -492,7 +867,18 @@ function renderQuiz(expId) {
 
 function syncPanel() {
   const exp = state.exp;
-  plotWrap.classList.toggle('hidden', exp !== 'bio-neuron' && exp !== 'chem-kinetics');
+  const showPlot = exp === 'bio-neuron' || exp === 'chem-kinetics' || exp === 'bio-microscopy';
+  plotWrap.classList.toggle('hidden', !showPlot);
+  plotWrap.classList.toggle('micro-mode', exp === 'bio-microscopy');
+  if (exp === 'bio-microscopy') {
+    if (plotCanvas.height !== 148) {
+      plotCanvas.width = 236;
+      plotCanvas.height = 148;
+    }
+  } else if (plotCanvas.height !== 82) {
+    plotCanvas.width = 236;
+    plotCanvas.height = 82;
+  }
 
   if (exp === 'bio-dna') {
     const g = getGenePreset(state.geneId);
@@ -518,6 +904,32 @@ function syncPanel() {
     plotTitle.textContent = 'Membrana (mV)';
     hudTelemetry.textContent = `Neurona · ${m.speedMs} m/s`;
     statusLine.textContent = '1B Neurofisiología: dispara el impulso o simula desmielinización.';
+  } else if (exp === 'bio-microscopy') {
+    const obj = OBJECTIVE_PRESETS[state.microObj] || OBJECTIVE_PRESETS['40x'];
+    const fluor = FLUOROPHORE_PRESETS[state.microFluor] || FLUOROPHORE_PRESETS.GFP;
+    const optics = state.microOptics;
+    const seg = state.microSeg;
+    panelTitle.textContent = `1C · Microscopía (${obj.id} · ${fluor.id})`;
+    panelFormula.textContent = optics
+      ? `d = 0.61·λ / NA = ${optics.abbeLateralUm.toFixed(3)} µm · Escala ${optics.umPerPixel.toFixed(3)} µm/px`
+      : 'd = 0.61·λ / NA';
+    m1Label.textContent = 'Abbe d';
+    m1Val.textContent = optics ? `${optics.abbeLateralUm.toFixed(2)} µm` : '--';
+    m2Label.textContent = 'Células';
+    m2Val.textContent = seg ? String(seg.count) : '0';
+    m3Label.textContent = 'Confluencia';
+    m3Val.textContent = seg ? `${seg.confluencePct.toFixed(1)}%` : '0%';
+    panelReadout.textContent = seg && optics
+      ? `${state.microSourceLabel} · Área media ${seg.meanAreaUm2.toFixed(1)} µm² · Ø ${seg.meanDiameterUm.toFixed(1)} µm · Otsu ${seg.threshold} · Nyquist ${optics.nyquistOk ? 'OK' : 'Submuestreo'}`
+      : 'Genera una muestra sintética o sube una foto de microscopio.';
+    panelGuide.textContent = `${obj.labelEs} (NA ${obj.na.toFixed(2)}, n=${obj.refractiveIndex}). Sube una foto real, archivo PGM o CSV para segmentar células con umbral de Otsu.`;
+    plotTitle.textContent = `Bioimagen 2D (${fluor.id})`;
+    plotValue.textContent = seg ? `${seg.count} cél.` : '0 cél.';
+    drawMicroscopyPlot();
+    hudTelemetry.textContent = optics && seg
+      ? `${obj.id} · d=${optics.abbeLateralUm.toFixed(2)} µm · ${seg.count} cél.`
+      : `${obj.id} · ${fluor.id}`;
+    statusLine.textContent = `1C Microscopía: ${state.microSourceLabel} · Z = ${state.microFocusUm.toFixed(1)} µm.`;
   } else if (exp === 'chem-vsepr') {
     const mol = getMolecule(state.molId);
     const mass = molarMass(state.molId);
@@ -582,6 +994,13 @@ let telemetryLastSampleT = -1;
 function getShareableParams() {
   if (state.exp === 'bio-dna') return { gene: state.geneId };
   if (state.exp === 'bio-neuron') return state.demyelinated ? { demyelin: '1' } : {};
+  if (state.exp === 'bio-microscopy') {
+    return {
+      obj: state.microObj,
+      fluor: state.microFluor,
+      focus: state.microFocusUm.toFixed(1),
+    };
+  }
   if (state.exp === 'chem-vsepr') return { mol: state.molId, temp: state.chemTempK };
   if (state.exp === 'chem-kinetics') {
     return { temp: state.kinTempK, cat: state.catalyzed ? '1' : '0' };
@@ -624,6 +1043,23 @@ function buildTelemetrySample(timestampSec) {
       phase: classifyPhase(phaseT).id,
       conduction_m_s: conductionMetrics(state.demyelinated).speedMs,
       demyelinated: state.demyelinated,
+    };
+  }
+  if (state.exp === 'bio-microscopy') {
+    const optics = state.microOptics;
+    const seg = state.microSeg;
+    return {
+      timestamp_s: ts,
+      module: state.exp,
+      objective: state.microObj,
+      fluorophore: state.microFluor,
+      focus_um: state.microFocusUm,
+      abbe_um: optics ? Math.round(optics.abbeLateralUm * 10000) / 10000 : 0,
+      um_per_px: optics ? Math.round(optics.umPerPixel * 10000) / 10000 : 0,
+      cell_count: seg ? seg.count : 0,
+      mean_area_um2: seg ? Math.round(seg.meanAreaUm2 * 100) / 100 : 0,
+      confluence_pct: seg ? Math.round(seg.confluencePct * 100) / 100 : 0,
+      otsu_threshold: seg ? seg.threshold : 0,
     };
   }
   if (state.exp === 'chem-vsepr') {
@@ -695,6 +1131,7 @@ function selectExperiment(expId) {
   const cams = {
     'bio-dna': [0, 0.8, 19.5],
     'bio-neuron': [1.2, 3.8, 18.5],
+    'bio-microscopy': [6.2, 5.2, 8.8],
     'chem-vsepr': [0, 1.2, 8.2],
     'chem-kinetics': [6.5, 4.5, 11.5],
     'phys-waves': [0, 10.5, 14.5],
@@ -766,6 +1203,33 @@ document.getElementById('neuron-demyelin').addEventListener('click', (e) => {
   e.currentTarget.dataset.active = String(state.demyelinated);
   e.currentTarget.textContent = state.demyelinated ? 'Restaurar Mielina' : 'Simular Desmielinización';
   syncPanel();
+});
+
+document.getElementById('micro-obj').addEventListener('change', (e) => {
+  if (OBJECTIVE_PRESETS[e.target.value]) {
+    state.microObj = e.target.value;
+    recomputeMicroscopy();
+  }
+});
+document.getElementById('micro-fluor').addEventListener('change', (e) => {
+  if (FLUOROPHORE_PRESETS[e.target.value]) {
+    state.microFluor = e.target.value;
+    recomputeMicroscopy();
+  }
+});
+document.getElementById('micro-focus').addEventListener('input', (e) => {
+  state.microFocusUm = Number(e.target.value);
+  document.getElementById('micro-focus-val').textContent = `${state.microFocusUm.toFixed(1)} µm`;
+  drawMicroscopyPlot();
+  syncPanel();
+});
+document.getElementById('micro-sample').addEventListener('click', () => {
+  loadSyntheticMicroSample(state.microSeed + 1, true);
+});
+document.getElementById('micro-upload').addEventListener('change', (e) => {
+  const file = e.target.files?.[0];
+  if (file) handleMicroscopyUpload(file);
+  e.target.value = '';
 });
 
 document.querySelectorAll('.mol-btn').forEach((btn) => {
@@ -890,6 +1354,7 @@ function applyInitialShareableState() {
   const resolved = resolveShareableState(window.location);
   if (!resolved) {
     rebuildDna();
+    loadSyntheticMicroSample(state.microSeed, false);
     rebuildVsepr(state.molId);
     resetKinetics();
     launchKepler();
@@ -911,6 +1376,19 @@ function applyInitialShareableState() {
     const btn = document.getElementById('neuron-demyelin');
     btn.dataset.active = 'true';
     btn.textContent = 'Restaurar Mielina';
+  }
+  if (params.obj && OBJECTIVE_PRESETS[params.obj]) {
+    state.microObj = params.obj;
+    document.getElementById('micro-obj').value = params.obj;
+  }
+  if (params.fluor && FLUOROPHORE_PRESETS[params.fluor]) {
+    state.microFluor = params.fluor;
+    document.getElementById('micro-fluor').value = params.fluor;
+  }
+  if (params.focus !== undefined && Number.isFinite(Number(params.focus))) {
+    state.microFocusUm = Math.max(-5, Math.min(5, Number(params.focus)));
+    document.getElementById('micro-focus').value = String(state.microFocusUm);
+    document.getElementById('micro-focus-val').textContent = `${state.microFocusUm.toFixed(1)} µm`;
   }
   if (params.mol) {
     try {
@@ -974,6 +1452,7 @@ function applyInitialShareableState() {
   }
 
   rebuildDna();
+  loadSyntheticMicroSample(state.microSeed, false);
   rebuildVsepr(state.molId);
   resetKinetics();
   launchKepler();
@@ -1048,6 +1527,22 @@ function animate() {
     plotValue.textContent = `${Math.round(mv) > 0 ? '+' : ''}${Math.round(mv)} mV`;
     panelReadout.textContent = classifyPhase(state.impulseActive ? Math.min(1, state.impulseT) : 0).ionEs;
     drawOscilloscope(mv);
+  } else if (state.exp === 'bio-microscopy') {
+    groups['bio-microscopy'].rotation.y += dt * 0.16;
+    microStageGroup.position.y = THREE.MathUtils.lerp(
+      microStageGroup.position.y,
+      state.microFocusUm * 0.08,
+      1 - Math.exp(-dt * 8),
+    );
+    const defocus = Math.abs(state.microFocusUm);
+    const defocusSpread = 1 + defocus * 0.16;
+    const defocusOpacity = Math.max(0.35, 0.92 - defocus * 0.1);
+    for (const item of microCellMeshes) {
+      const pulse = 1 + Math.sin(t * 2.4 + item.phase) * 0.04;
+      const s = item.baseScale * defocusSpread * pulse;
+      item.mesh.scale.set(s, 0.42 * item.baseScale, s);
+      item.mesh.material.opacity = defocusOpacity;
+    }
   } else if (state.exp === 'chem-vsepr') {
     groups['chem-vsepr'].rotation.y += dt * 0.3;
     const amp = Math.max(0, (state.chemTempK - 100) / 700) * 0.14;

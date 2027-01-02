@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Open Science 3D Lab v2.1 — Biología, Química y Física</title>
+    <title>Open Science 3D Lab v3.0 — Biología, Química y Física</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -95,6 +95,29 @@
           <div id="ctrl-bio-neuron" class="ctrl-group hidden">
             <button id="neuron-fire" class="btn btn-solid" type="button">Disparar Potencial</button>
             <button id="neuron-demyelin" class="btn btn-warn" type="button">Simular Desmielinización</button>
+          </div>
+
+          <div id="ctrl-bio-microscopy" class="ctrl-group hidden">
+            <select id="micro-obj" class="select-ctrl" aria-label="Objetivo óptico">
+              <option value="10x">10x (NA 0.30 Aire)</option>
+              <option value="40x" selected>40x (NA 0.65 Aire)</option>
+              <option value="60x-water">60x (NA 1.20 Agua)</option>
+              <option value="100x-oil">100x (NA 1.40 Aceite)</option>
+            </select>
+            <select id="micro-fluor" class="select-ctrl" aria-label="Iluminación o fluoróforo">
+              <option value="GFP" selected>GFP (509 nm)</option>
+              <option value="DAPI">DAPI (461 nm)</option>
+              <option value="MCHERRY">mCherry (610 nm)</option>
+              <option value="BRIGHTFIELD">Campo Claro (550 nm)</option>
+            </select>
+            <label class="slider-ctrl" for="micro-focus">
+              <span>Z</span>
+              <input id="micro-focus" type="range" min="-5" max="5" step="0.2" value="0" />
+              <output id="micro-focus-val">0.0 µm</output>
+            </label>
+            <button id="micro-sample" class="btn btn-quiet" type="button">Generar Muestra</button>
+            <label class="btn btn-accent" for="micro-upload">Subir Foto Microscopio</label>
+            <input id="micro-upload" type="file" accept="image/*,.pgm,.csv" hidden />
           </div>
 
           <div id="ctrl-chem-vsepr" class="ctrl-group hidden">

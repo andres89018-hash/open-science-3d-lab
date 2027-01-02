@@ -3,6 +3,7 @@
 export const MODULE_DISCIPLINE_MAP = Object.freeze({
   'bio-dna': 'bio',
   'bio-neuron': 'bio',
+  'bio-microscopy': 'bio',
   'chem-vsepr': 'chem',
   'chem-kinetics': 'chem',
   'phys-waves': 'phys',

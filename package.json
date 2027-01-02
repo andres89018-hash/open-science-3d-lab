@@ -1,10 +1,13 @@
 {
   "name": "open-science-3d-lab",
-  "version": "2.1.0",
-  "description": "Unified interactive 3D Open Science Lab (Biology DNA/mRNA, VSEPR Molecular Chemistry, 3D Wave Physics) in Three.js for $0 Cloudflare Pages.",
+  "version": "3.0.0",
+  "description": "Unified interactive 3D Open Science Lab (Biology DNA/Neuron/Microscopy, VSEPR & Kinetics Chemistry, 3D Wave & Kepler Physics) + zero-dep wet-lab CLI.",
   "license": "Apache-2.0",
   "author": "Andrés Valero",
   "type": "module",
+  "bin": {
+    "scilab": "./bin/scilab.mjs"
+  },
   "scripts": {
     "test": "node --test tests/*.test.mjs"
   },
