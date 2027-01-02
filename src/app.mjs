@@ -108,6 +108,26 @@ import {
   updateAtomElectrons,
   updateOscillatorMotion,
 } from './scenes/curriculum_v6_scenes.mjs';
+import { setupMarcoStudio } from './scenes/marco_studio.mjs';
+import {
+  rebuildRealisticDna,
+  updateRealisticDna,
+  buildRealisticNeuron,
+  updateRealisticNeuron,
+  buildRealisticMicroscope,
+  rebuildRealisticMicroCells,
+  updateRealisticMicroscope,
+  rebuildRealisticVsepr,
+  updateRealisticVsepr,
+  buildRealisticKinetics,
+  resetRealisticKinetics,
+  updateRealisticKinetics,
+  buildRealisticWaveTank,
+  updateRealisticWaves,
+  buildRealisticKepler,
+  launchRealisticKepler,
+  updateRealisticKepler,
+} from './scenes/core_v61_scenes.mjs';
 import {
   MODULE_DISCIPLINE_MAP,
   buildTelemetryFilename,
@@ -319,6 +339,7 @@ const state = {
   // 1A DNA
   geneId: 'GFP',
   dnaSeq: getGenePreset('GFP').sequence,
+  dnaPairCount: 24,
   dnaTranscribing: false,
   dnaProg: 0,
   dnaMutIdx: -1,
@@ -441,6 +462,16 @@ controls.addEventListener('start', () => { state.movingCam = false; });
 scene.add(new THREE.HemisphereLight(0xcbe5ff, 0x0b1220, 0.58));
 const keyLight = new THREE.DirectionalLight(0xfff7ed, 1.85);
 keyLight.position.set(12, 16, 14);
+keyLight.castShadow = true;
+keyLight.shadow.mapSize.set(2048, 2048);
+keyLight.shadow.camera.near = 1;
+keyLight.shadow.camera.far = 48;
+keyLight.shadow.camera.left = -11;
+keyLight.shadow.camera.right = 11;
+keyLight.shadow.camera.top = 11;
+keyLight.shadow.camera.bottom = -11;
+keyLight.shadow.bias = -0.0005;
+keyLight.shadow.radius = 2.4;
 scene.add(keyLight);
 const fillLight = new THREE.DirectionalLight(0x60a5fa, 0.72);
 fillLight.position.set(-14, 4, 8);
@@ -449,16 +480,7 @@ const rimLight = new THREE.DirectionalLight(0x22d3ee, 0.95);
 rimLight.position.set(-8, -10, -14);
 scene.add(rimLight);
 
-function makePhysMat(hex, emissiveIntensity = 0.14) {
-  return new THREE.MeshPhysicalMaterial({
-    color: hex,
-    roughness: 0.25,
-    metalness: 0.12,
-    clearcoat: 0.78,
-    emissive: hex,
-    emissiveIntensity,
-  });
-}
+const marcoStudio = setupMarcoStudio(renderer, scene, camera, { reducedMotion });
 
 const groups = {
   'bio-dna': new THREE.Group(),
@@ -486,202 +508,19 @@ for (const [k, g] of Object.entries(groups)) {
 }
 
 // --- 1A: DNA -----------------------------------------------------------------
-const DNA_R = 2.25;
-const DNA_STEP = 0.68;
-const dnaCapGeo = new THREE.CapsuleGeometry(0.11, DNA_R * 0.7, 8, 12);
-dnaCapGeo.rotateZ(Math.PI / 2);
-const dnaPhosGeo = new THREE.SphereGeometry(0.19, 14, 14);
-const dnaMrnaGeo = new THREE.CapsuleGeometry(0.11, 0.48, 8, 10);
-dnaMrnaGeo.rotateZ(Math.PI / 2);
-const bbA = new THREE.MeshPhysicalMaterial({ color: 0x94a3b8, roughness: 0.24, clearcoat: 0.9 });
-const bbB = new THREE.MeshPhysicalMaterial({ color: 0x64748b, roughness: 0.24, clearcoat: 0.9 });
-let dnaPairs = [];
-let dnaTubeL = null;
-let dnaTubeR = null;
-
-function updateDnaTubes() {
-  if (dnaPairs.length < 2) return;
-  if (dnaTubeL) { groups['bio-dna'].remove(dnaTubeL); dnaTubeL.geometry.dispose(); }
-  if (dnaTubeR) { groups['bio-dna'].remove(dnaTubeR); dnaTubeR.geometry.dispose(); }
-  const pL = dnaPairs.map((n) => new THREE.Vector3(-Math.cos(n.angle) * (DNA_R + n.sep), n.y, Math.sin(n.angle) * (DNA_R + n.sep)));
-  const pR = dnaPairs.map((n) => new THREE.Vector3(Math.cos(n.angle) * (DNA_R + n.sep), n.y, -Math.sin(n.angle) * (DNA_R + n.sep)));
-  dnaTubeL = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pL), dnaPairs.length * 4, 0.1, 10, false), bbA);
-  dnaTubeR = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pR), dnaPairs.length * 4, 0.1, 10, false), bbB);
-  groups['bio-dna'].add(dnaTubeL, dnaTubeR);
-}
-
 function rebuildDna() {
-  for (const n of dnaPairs) groups['bio-dna'].remove(n.row);
-  dnaPairs = [];
-  const model = buildDnaModel(state.dnaSeq);
-  const halfH = ((model.pairs.length - 1) * DNA_STEP) / 2;
-  for (const p of model.pairs) {
-    const y = halfH - p.index * DNA_STEP;
-    const angle = p.index * 0.54;
-    const isMut = p.index === state.dnaMutIdx;
-    const row = new THREE.Group();
-    row.position.y = y;
-    row.rotation.y = angle;
-    const left = new THREE.Group();
-    const right = new THREE.Group();
-    const mrna = new THREE.Group();
-    const phL = new THREE.Mesh(dnaPhosGeo, bbA); phL.position.x = -DNA_R; left.add(phL);
-    const phR = new THREE.Mesh(dnaPhosGeo, bbB); phR.position.x = DNA_R; right.add(phR);
-    const cL = new THREE.Mesh(dnaCapGeo, makePhysMat(isMut ? BASE_COLORS.MUTATION : BASE_COLORS[p.coding], isMut ? 0.85 : 0.15));
-    cL.position.x = -DNA_R * 0.54; left.add(cL);
-    const cR = new THREE.Mesh(dnaCapGeo, makePhysMat(isMut ? BASE_COLORS.MUTATION : BASE_COLORS[p.template], isMut ? 0.85 : 0.15));
-    cR.position.x = DNA_R * 0.54; right.add(cR);
-    mrna.add(new THREE.Mesh(dnaMrnaGeo, makePhysMat(p.mrna === 'U' ? BASE_COLORS.U : BASE_COLORS[p.mrna], 0.55)));
-    mrna.visible = false;
-    row.add(left, right, mrna);
-    groups['bio-dna'].add(row);
-    dnaPairs.push({ index: p.index, y, angle, row, left, right, mrna, sep: 0 });
-  }
-  updateDnaTubes();
+  const res = rebuildRealisticDna(groups['bio-dna'], {
+    dnaSeq: state.dnaSeq,
+    dnaMutIdx: state.dnaMutIdx,
+  });
+  state.dnaPairCount = res?.pairCount || 24;
 }
 
 // --- 1B: NEURON --------------------------------------------------------------
-const nGroup = groups['bio-neuron'];
-const somaPos = new THREE.Vector3(-7.0, 0, 0);
-const somaMesh = new THREE.Mesh(new THREE.SphereGeometry(1.45, 28, 28), makePhysMat(0x38bdf8, 0.2));
-somaMesh.position.copy(somaPos);
-nGroup.add(somaMesh);
-for (const pts of [
-  [[-8.1, 0.5, 0.2], [-10.5, 2.3, 1.0]],
-  [[-8.0, -0.6, 0.2], [-10.6, -2.2, 0.9]],
-  [[-7.9, 0.4, -0.6], [-10.4, 1.9, -2.0]],
-  [[-7.9, -0.5, -0.5], [-10.5, -1.9, -1.9]],
-]) {
-  const c = new THREE.CatmullRomCurve3([somaPos.clone(), ...pts.map((p) => new THREE.Vector3(...p))]);
-  nGroup.add(new THREE.Mesh(new THREE.TubeGeometry(c, 18, 0.13, 10, false), makePhysMat(0x38bdf8, 0.12)));
-}
-const axonCurve = new THREE.CatmullRomCurve3([
-  new THREE.Vector3(-5.6, 0, 0),
-  new THREE.Vector3(-2.4, 0.35, 0.2),
-  new THREE.Vector3(1.0, -0.3, -0.2),
-  new THREE.Vector3(4.2, 0.25, 0.15),
-  new THREE.Vector3(6.4, 0, 0),
-]);
-nGroup.add(new THREE.Mesh(new THREE.TubeGeometry(axonCurve, 64, 0.2, 14, false), makePhysMat(0x0ea5e9, 0.18)));
-const myelinMat = new THREE.MeshPhysicalMaterial({ color: 0xcbd5e1, roughness: 0.22, clearcoat: 0.9, transparent: true, opacity: 0.9 });
-const myelinSegs = [];
-for (const [t0, t1] of [[0.04, 0.16], [0.22, 0.36], [0.42, 0.56], [0.62, 0.76], [0.82, 0.94]]) {
-  const pts = Array.from({ length: 9 }, (_, i) => axonCurve.getPoint(t0 + ((t1 - t0) * i) / 8));
-  const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.45, 14, false), myelinMat);
-  nGroup.add(m);
-  myelinSegs.push(m);
-}
-const postSpine = new THREE.Mesh(new THREE.SphereGeometry(0.85, 22, 22), makePhysMat(0x34d399, 0.22));
-postSpine.position.set(8.3, 0, 0);
-nGroup.add(postSpine);
-const impulseBall = new THREE.Mesh(new THREE.SphereGeometry(0.42, 18, 18), makePhysMat(0x38bdf8, 2.0));
-impulseBall.visible = false;
-nGroup.add(impulseBall);
-const vesicles = Array.from({ length: 20 }, () => {
-  const m = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 10), makePhysMat(0x34d399, 0.9));
-  m.visible = false;
-  nGroup.add(m);
-  return { mesh: m, sy: (Math.random() - 0.5) * 1.0, sz: (Math.random() - 0.5) * 1.0, delay: Math.random() * 0.3 };
-});
+buildRealisticNeuron(groups['bio-neuron']);
 
 // --- 1C: OPTICAL MICROSCOPY & BIOIMAGE SEGMENTATION --------------------------
-const mGroup = groups['bio-microscopy'];
-const microStageGroup = new THREE.Group();
-mGroup.add(microStageGroup);
-
-const stagePlate = new THREE.Mesh(
-  new THREE.BoxGeometry(8.2, 0.32, 6.2),
-  new THREE.MeshPhysicalMaterial({ color: 0x1e293b, roughness: 0.38, metalness: 0.55 }),
-);
-stagePlate.position.set(0, -0.35, 0);
-microStageGroup.add(stagePlate);
-
-const glassSlide = new THREE.Mesh(
-  new THREE.BoxGeometry(6.6, 0.14, 4.4),
-  new THREE.MeshPhysicalMaterial({
-    color: 0xe2e8f0,
-    roughness: 0.08,
-    metalness: 0.05,
-    transmission: 0.45,
-    transparent: true,
-    opacity: 0.38,
-    clearcoat: 1.0,
-  }),
-);
-glassSlide.position.set(0, -0.08, 0);
-microStageGroup.add(glassSlide);
-
-const coverSlip = new THREE.Mesh(
-  new THREE.BoxGeometry(3.8, 0.04, 3.8),
-  new THREE.MeshPhysicalMaterial({ color: 0xbae6fd, roughness: 0.05, transparent: true, opacity: 0.24 }),
-);
-coverSlip.position.set(0, 0.12, 0);
-microStageGroup.add(coverSlip);
-
-const clipMat = new THREE.MeshPhysicalMaterial({ color: 0x94a3b8, roughness: 0.25, metalness: 0.85 });
-for (const side of [-1, 1]) {
-  const clip = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.08, 2.2), clipMat);
-  clip.position.set(side * 2.75, 0.03, 0);
-  microStageGroup.add(clip);
-}
-
-const microCellsGroup = new THREE.Group();
-microStageGroup.add(microCellsGroup);
-const microCellGeo = new THREE.SphereGeometry(0.14, 16, 14);
-let microCellMeshes = [];
-
-const microTurretGroup = new THREE.Group();
-microTurretGroup.position.set(0, 3.5, 0);
-mGroup.add(microTurretGroup);
-const turretDisk = new THREE.Mesh(
-  new THREE.CylinderGeometry(1.7, 1.55, 0.42, 32),
-  new THREE.MeshPhysicalMaterial({ color: 0x334155, roughness: 0.3, metalness: 0.72 }),
-);
-turretDisk.position.y = 0.85;
-microTurretGroup.add(turretDisk);
-
-const objBarrel = new THREE.Mesh(
-  new THREE.CylinderGeometry(0.54, 0.42, 1.65, 28),
-  new THREE.MeshPhysicalMaterial({ color: 0xe2e8f0, roughness: 0.22, metalness: 0.82 }),
-);
-objBarrel.position.y = -0.1;
-microTurretGroup.add(objBarrel);
-
-const objRingMat = makePhysMat(0x22c55e, 0.45);
-const objColorRing = new THREE.Mesh(new THREE.TorusGeometry(0.53, 0.055, 12, 32), objRingMat);
-objColorRing.rotation.x = Math.PI / 2;
-objColorRing.position.y = 0.15;
-microTurretGroup.add(objColorRing);
-
-const objTip = new THREE.Mesh(
-  new THREE.CylinderGeometry(0.38, 0.24, 0.55, 24),
-  new THREE.MeshPhysicalMaterial({ color: 0x0f172a, roughness: 0.2, metalness: 0.88 }),
-);
-objTip.position.y = -1.18;
-microTurretGroup.add(objTip);
-
-const condenserLens = new THREE.Mesh(
-  new THREE.CylinderGeometry(0.75, 0.95, 0.65, 24),
-  new THREE.MeshPhysicalMaterial({ color: 0x334155, roughness: 0.3, metalness: 0.75 }),
-);
-condenserLens.position.set(0, -1.75, 0);
-mGroup.add(condenserLens);
-
-const microBeamMat = new THREE.MeshBasicMaterial({
-  color: 0x22c55e,
-  transparent: true,
-  opacity: 0.22,
-  side: THREE.DoubleSide,
-  depthWrite: false,
-});
-const microBeamCone = new THREE.Mesh(new THREE.ConeGeometry(1.55, 2.2, 32, 1, true), microBeamMat);
-microBeamCone.position.set(0, -0.75, 0);
-microBeamCone.rotation.x = Math.PI;
-mGroup.add(microBeamCone);
-
-const microUpperBeam = new THREE.Mesh(new THREE.ConeGeometry(1.35, 2.0, 32, 1, true), microBeamMat);
-microUpperBeam.position.set(0, 1.15, 0);
-mGroup.add(microUpperBeam);
+buildRealisticMicroscope(groups['bio-microscopy']);
 
 function hexToRgb(hex) {
   const clean = hex.replace('#', '');
@@ -690,39 +529,12 @@ function hexToRgb(hex) {
 }
 
 function rebuildMicroCells3D() {
-  while (microCellsGroup.children.length > 0) {
-    const child = microCellsGroup.children[0];
-    microCellsGroup.remove(child);
-    if (child.material?.dispose) child.material.dispose();
-  }
-  microCellMeshes = [];
-  const seg = state.microSeg;
-  if (!seg) return;
-
-  const fluor = FLUOROPHORE_PRESETS[state.microFluor] || FLUOROPHORE_PRESETS.GFP;
-  const colorHex = state.microFluor === 'BRIGHTFIELD' ? '#6366f1' : fluor.colorHex;
-  const colorInt = parseInt(colorHex.replace('#', ''), 16);
-  const beamInt = parseInt(fluor.colorHex.replace('#', ''), 16);
-  microBeamMat.color.setHex(beamInt);
-  objRingMat.color.setHex(beamInt);
-  objRingMat.emissive.setHex(beamInt);
-
-  const slideSpan = 3.35;
-  const maxCellsToRender = Math.min(seg.cells.length, 180);
-  for (let i = 0; i < maxCellsToRender; i++) {
-    const c = seg.cells[i];
-    const nx = c.centroidX / Math.max(1, seg.width) - 0.5;
-    const nz = c.centroidY / Math.max(1, seg.height) - 0.5;
-    const radiusScale = Math.max(0.45, Math.min(2.2, Math.sqrt(c.areaPx / Math.PI) / 4.2));
-    const mat = makePhysMat(colorInt, state.microFluor === 'BRIGHTFIELD' ? 0.18 : 0.72);
-    mat.transparent = true;
-    mat.opacity = 0.92;
-    const mesh = new THREE.Mesh(microCellGeo, mat);
-    mesh.position.set(nx * slideSpan, 0.05, nz * slideSpan);
-    mesh.scale.set(radiusScale, 0.42 * radiusScale, radiusScale);
-    microCellsGroup.add(mesh);
-    microCellMeshes.push({ mesh, baseScale: radiusScale, phase: i * 0.45 });
-  }
+  rebuildRealisticMicroCells(groups['bio-microscopy'], {
+    microSeg: state.microSeg,
+    microFluor: state.microFluor,
+    microObj: state.microObj,
+    microFocusUm: state.microFocusUm,
+  });
 }
 
 function drawMicroscopyPlot() {
@@ -1168,116 +980,26 @@ function rebuildOscScene() {
 }
 
 // --- 2A: VSEPR ---------------------------------------------------------------
-let chemAtoms = [];
-const bondMat = new THREE.MeshPhysicalMaterial({ color: 0x94a3b8, roughness: 0.25, clearcoat: 0.8 });
-function buildBond(p1, p2, r = 0.09) {
-  const dir = new THREE.Vector3().subVectors(p2, p1);
-  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, dir.length(), 12), bondMat);
-  m.position.copy(p1).add(p2).multiplyScalar(0.5);
-  m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
-  return m;
-}
 function rebuildVsepr(id) {
-  const g = groups['chem-vsepr'];
-  while (g.children.length > 0) g.remove(g.children[0]);
-  chemAtoms = [];
-  const mol = getMolecule(id);
-  for (const a of mol.atoms) {
-    const s = ELEMENT_SPECS[a.element];
-    const m = new THREE.Mesh(new THREE.SphereGeometry(s.radius, 24, 24), makePhysMat(s.color, a.element === 'O' ? 0.2 : 0.1));
-    const base = new THREE.Vector3(...a.pos);
-    m.position.copy(base);
-    g.add(m);
-    chemAtoms.push({ mesh: m, base, ph: Math.random() * 6.28 });
-  }
-  for (const b of mol.bonds) {
-    const p1 = new THREE.Vector3(...mol.atoms[b.from].pos);
-    const p2 = new THREE.Vector3(...mol.atoms[b.to].pos);
-    if (b.order === 2) {
-      const off = new THREE.Vector3(0, 0, 0.12);
-      g.add(buildBond(p1.clone().add(off), p2.clone().add(off), 0.065));
-      g.add(buildBond(p1.clone().sub(off), p2.clone().sub(off), 0.065));
-    } else {
-      g.add(buildBond(p1, p2, 0.09));
-    }
-  }
+  rebuildRealisticVsepr(groups['chem-vsepr'], id);
 }
 
 // --- 2B: KINETICS & CATALYSIS ------------------------------------------------
-const kGroup = groups['chem-kinetics'];
-const boxWire = new THREE.LineSegments(
-  new THREE.EdgesGeometry(new THREE.BoxGeometry(8, 6, 6)),
-  new THREE.LineBasicMaterial({ color: 0x334155 }),
-);
-kGroup.add(boxWire);
-const catalystRing = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.1, 14, 48), makePhysMat(0x34d399, 0.7));
-catalystRing.visible = false;
-kGroup.add(catalystRing);
-const kinParticles = [];
+buildRealisticKinetics(groups['chem-kinetics']);
 function resetKinetics() {
-  for (const p of kinParticles) kGroup.remove(p.mesh);
-  kinParticles.length = 0;
   state.reactedCount = 0;
-  for (let i = 0; i < 32; i++) {
-    const mat = makePhysMat(0x38bdf8, 0.35);
-    const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 16), mat);
-    mesh.position.set((Math.random() - 0.5) * 6.8, (Math.random() - 0.5) * 4.8, (Math.random() - 0.5) * 4.8);
-    kGroup.add(mesh);
-    kinParticles.push({
-      mesh,
-      mat,
-      vel: new THREE.Vector3((Math.random() - 0.5) * 3, (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 3),
-      reacted: false,
-    });
-  }
+  resetRealisticKinetics(groups['chem-kinetics']);
 }
 
 // --- 3A: WAVES ---------------------------------------------------------------
-const waveGeo = new THREE.PlaneGeometry(16, 16, 56, 56);
-waveGeo.rotateX(-Math.PI / 2);
-waveGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(waveGeo.attributes.position.count * 3), 3));
-const waveMesh = new THREE.Mesh(waveGeo, new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.28, clearcoat: 0.65, side: THREE.DoubleSide }));
-groups['phys-waves'].add(waveMesh);
-const emL = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 16), makePhysMat(0x38bdf8, 1.3));
-const emR = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 16), makePhysMat(0x38bdf8, 1.3));
-groups['phys-waves'].add(emL, emR);
-
-function updateWaves(t) {
-  const half = state.waveParams.sourceSeparation / 2;
-  emL.position.set(-half, 0.25, 0);
-  emR.position.set(half, 0.25, 0);
-  const pos = waveGeo.attributes.position;
-  const col = waveGeo.attributes.color;
-  const c0 = new THREE.Color(0x0f172a);
-  const c1 = new THREE.Color(0x0284c7);
-  const c2 = new THREE.Color(0x38bdf8);
-  const tmp = new THREE.Color();
-  for (let i = 0; i < pos.count; i++) {
-    const y = waveHeightAt(pos.getX(i), pos.getZ(i), t, state.waveParams);
-    pos.setY(i, y);
-    const n = Math.max(0, Math.min(1, (y + 1.5) / 3));
-    if (n < 0.5) tmp.lerpColors(c0, c1, n * 2);
-    else tmp.lerpColors(c1, c2, (n - 0.5) * 2);
-    col.setXYZ(i, tmp.r, tmp.g, tmp.b);
-  }
-  pos.needsUpdate = true;
-  col.needsUpdate = true;
-  waveGeo.computeVertexNormals();
-}
+buildRealisticWaveTank(groups['phys-waves']);
 
 // --- 3B: KEPLER ORBITS -------------------------------------------------------
-const kepGroup = groups['phys-kepler'];
-const starMesh = new THREE.Mesh(new THREE.SphereGeometry(1.15, 28, 28), makePhysMat(0xf59e0b, 1.2));
-const satMesh = new THREE.Mesh(new THREE.SphereGeometry(0.32, 20, 20), makePhysMat(0x38bdf8, 0.8));
-const trailGeo = new THREE.BufferGeometry();
-const trailLine = new THREE.Line(trailGeo, new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.75 }));
-kepGroup.add(starMesh, satMesh, trailLine);
-
+buildRealisticKepler(groups['phys-kepler']);
 function launchKepler() {
   state.satPos = { x: 6.0, y: 0, z: 0 };
   state.satVel = { x: 0, y: 0, z: state.keplerV0 };
-  state.trailPts = [new THREE.Vector3(6.0, 0, 0)];
-  satMesh.position.set(6.0, 0, 0);
+  launchRealisticKepler(groups['phys-kepler'], state.keplerV0);
 }
 
 // --- LIVE 2D PLOTS (1B OSCILLOSCOPE + 2B ACTIVATION ENERGY) ------------------
@@ -1334,7 +1056,7 @@ function drawActivationCurve() {
 // --- MISSIONS & PEDAGOGY -----------------------------------------------------
 function buildMissionSnapshot(expId) {
   if (expId === 'bio-dna') {
-    const normProg = dnaPairs.length > 0 ? Math.min(1, state.dnaProg / dnaPairs.length) : 0;
+    const normProg = state.dnaPairCount > 0 ? Math.min(1, state.dnaProg / state.dnaPairCount) : 0;
     return { dnaMutIdx: state.dnaMutIdx, dnaProg: normProg };
   }
   if (expId === 'bio-neuron') {
@@ -1462,7 +1184,7 @@ function buildTutorSnapshot(expId) {
     const seq = state.dnaSeq || '';
     const gcCount = (seq.match(/[GC]/gi) || []).length;
     const gcContentPct = seq.length > 0 ? (gcCount / seq.length) * 100 : 50;
-    const normProg = dnaPairs.length > 0 ? Math.min(1, state.dnaProg / dnaPairs.length) : 0;
+    const normProg = state.dnaPairCount > 0 ? Math.min(1, state.dnaProg / state.dnaPairCount) : 0;
     return {
       dnaLengthBp: seq.length,
       gcContentPct,
@@ -1948,7 +1670,6 @@ function applyModuleParams(expId, p) {
     }
     state.catalyzed = Boolean(p.cat);
     document.getElementById('kin-catalyst').dataset.active = String(state.catalyzed);
-    catalystRing.visible = state.catalyzed;
     resetKinetics();
   } else if (expId === 'chem-ph') {
     if (p.acid && ACID_PRESETS[p.acid]) {
@@ -3096,6 +2817,7 @@ function selectExperiment(expId, evaluateOnSelect = false) {
   }
 
   for (const [k, g] of Object.entries(groups)) g.visible = k === expId;
+  marcoStudio.syncPedestalForModule(expId);
   for (const id of Object.keys(groups)) {
     const ctrl = document.getElementById(`ctrl-${id}`);
     if (ctrl) ctrl.classList.toggle('hidden', id !== expId);
@@ -3130,7 +2852,7 @@ function selectExperiment(expId, evaluateOnSelect = false) {
     'chem-ph': { pos: [2.2, 2.1, 12.2], look: [0, 1.45, 0] },
     'chem-gas': { pos: [2.6, 2.0, 12.0], look: [0.35, 1.1, 0] },
     'chem-stoich': { pos: [0, 2.2, 10.8], look: [0, 0, 0] },
-    'chem-atomic': { pos: [0.6, 2.2, 15.6], look: [0.4, 0.2, 0] },
+    'chem-atomic': { pos: [0.4, 2.0, 19.2], look: [0.2, 0.4, 0] },
     'phys-waves': { pos: [0, 10.5, 14.5], look: [0, 0, 0] },
     'phys-kepler': { pos: [0, 14.5, 16.5], look: [0, 0, 0] },
     'phys-projectile': { pos: [0.2, 2.0, 14.5], look: [0, 0.6, 0] },
@@ -3353,7 +3075,6 @@ document.getElementById('chem-temp').addEventListener('input', (e) => {
 document.getElementById('kin-catalyst').addEventListener('click', (e) => {
   state.catalyzed = !state.catalyzed;
   e.currentTarget.dataset.active = String(state.catalyzed);
-  catalystRing.visible = state.catalyzed;
   syncPanel(true);
 });
 document.getElementById('kin-temp').addEventListener('input', (e) => {
@@ -3741,6 +3462,22 @@ document.getElementById('btn-share-link').addEventListener('click', async () => 
   statusLine.textContent = `Enlace actualizado en barra de direcciones: ${query}`;
 });
 
+const btnSnap3d = document.getElementById('btn-snap-3d');
+if (btnSnap3d) {
+  btnSnap3d.addEventListener('click', () => {
+    marcoStudio.renderFrame();
+    const dataUrl = canvas.toDataURL('image/png');
+    const filename = `OpenScience3D-${state.exp}.png`;
+    const link = document.createElement('a');
+    link.href = dataUrl;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    statusLine.textContent = `Foto 3D capturada y descargada: ${filename}`;
+  });
+}
+
 document.getElementById('btn-reel').addEventListener('click', (e) => {
   const active = document.body.classList.toggle('reel-mode');
   e.currentTarget.querySelector('span').textContent = active ? 'Salir 9:16' : 'Reel 9:16';
@@ -3768,6 +3505,7 @@ function resize() {
   camera.aspect = w / Math.max(1, h);
   camera.updateProjectionMatrix();
   renderer.setSize(w, h, false);
+  marcoStudio.resize(w, h);
   updatePlotDockClearance();
 }
 window.addEventListener('resize', resize);
@@ -3974,7 +3712,6 @@ function applyInitialShareableState() {
     if (params.cat === '1' || params.cat === 'true') {
       state.catalyzed = true;
       document.getElementById('kin-catalyst').dataset.active = 'true';
-      catalystRing.visible = true;
     }
     if (params.acid && ACID_PRESETS[params.acid.toUpperCase()]) {
       state.phAcid = params.acid.toUpperCase();
@@ -4120,10 +3857,12 @@ function applyInitialShareableState() {
 }
 
 applyInitialShareableState();
+camera.position.copy(state.camTarget);
+controls.target.copy(state.camLook);
+state.movingCam = false;
 resize();
 
 const clock = new THREE.Clock();
-let lastDnaBucket = -1;
 
 function animate() {
   requestAnimationFrame(animate);
@@ -4141,79 +3880,51 @@ function animate() {
   if (state.exp === 'bio-dna') {
     groups['bio-dna'].rotation.y += dt * 0.34 * spinScale;
     state.dnaProg = state.dnaTranscribing
-      ? Math.min(dnaPairs.length + 2, state.dnaProg + dt * 2.8)
+      ? Math.min(state.dnaPairCount + 2, state.dnaProg + dt * 2.8)
       : Math.max(0, state.dnaProg - dt * 5.5);
-    let anySep = false;
-    for (const n of dnaPairs) {
-      const dist = state.dnaProg - n.index;
-      const bubble = state.dnaTranscribing ? Math.max(0, Math.min(1, 1 - Math.abs(dist - 1.2) / 4.2)) : 0;
-      n.sep = THREE.MathUtils.lerp(n.sep, bubble * 1.4, 1 - Math.exp(-dt * 7));
-      if (n.sep > 0.02) anySep = true;
-      n.left.position.x = -n.sep;
-      n.right.position.x = n.sep;
-      n.mrna.visible = state.dnaTranscribing && dist > 0.2;
-      if (n.mrna.visible) {
-        const drift = Math.min(2.3, dist * 0.24);
-        n.mrna.position.set(drift, Math.sin(t * 2.2 + n.index * 0.5) * 0.07, 0.8 + drift * 0.28);
-      }
-    }
-    const bucket = Math.round(state.dnaProg * 4);
-    if (anySep || bucket !== lastDnaBucket) {
-      lastDnaBucket = bucket;
-      updateDnaTubes();
-    }
+    updateRealisticDna(groups['bio-dna'], {
+      dnaTranscribing: state.dnaTranscribing,
+      dnaProg: state.dnaProg,
+      timeS: t,
+      dt,
+    });
     if (state.dnaTranscribing && !completedMissions.has('bio-dna')) {
-      if (dnaPairs.length > 0 && state.dnaProg / dnaPairs.length >= 0.95) {
+      if (state.dnaPairCount > 0 && state.dnaProg / state.dnaPairCount >= 0.95) {
         evaluateCurrentMission(true);
       }
     }
   } else if (state.exp === 'bio-neuron') {
     groups['bio-neuron'].rotation.y += dt * 0.12 * spinScale;
-    state.myelinFactor = THREE.MathUtils.lerp(state.myelinFactor, state.demyelinated ? 0.25 : 1.0, 1 - Math.exp(-dt * 5));
-    myelinMat.opacity = 0.2 + state.myelinFactor * 0.72;
-    for (const seg of myelinSegs) seg.scale.set(1, state.myelinFactor, state.myelinFactor);
     let mv = -70;
     if (state.impulseActive) {
       state.impulseT += dt * (state.demyelinated ? 0.25 : 0.72);
       if (state.impulseT <= 1.0) {
-        impulseBall.visible = true;
-        impulseBall.position.copy(axonCurve.getPoint(state.impulseT));
         mv = membranePotentialMv(state.impulseT, state.demyelinated);
       } else {
-        impulseBall.visible = false;
         state.synapseProg += dt * 1.4;
-        for (const v of vesicles) {
-          const loc = Math.max(0, Math.min(1, (state.synapseProg - v.delay) / 0.65));
-          v.mesh.visible = loc > 0 && loc < 1;
-          if (v.mesh.visible) {
-            v.mesh.position.set(THREE.MathUtils.lerp(6.8, 7.9, loc), v.sy * loc, v.sz * loc);
-          }
-        }
         if (state.synapseProg >= 1.1) {
           state.impulseActive = false;
-          vesicles.forEach((v) => { v.mesh.visible = false; });
         }
       }
     }
+    updateRealisticNeuron(groups['bio-neuron'], {
+      demyelinated: state.demyelinated,
+      impulseActive: state.impulseActive,
+      impulseT: state.impulseT,
+      synapseProg: state.synapseProg,
+      dt,
+    });
     plotValue.textContent = `${Math.round(mv) > 0 ? '+' : ''}${Math.round(mv)} mV`;
     panelReadout.textContent = classifyPhase(state.impulseActive ? Math.min(1, state.impulseT) : 0).ionEs;
     drawOscilloscope(mv);
   } else if (state.exp === 'bio-microscopy') {
     groups['bio-microscopy'].rotation.y += dt * 0.16 * spinScale;
-    microStageGroup.position.y = THREE.MathUtils.lerp(
-      microStageGroup.position.y,
-      state.microFocusUm * 0.08,
-      1 - Math.exp(-dt * 8),
-    );
-    const defocus = Math.abs(state.microFocusUm);
-    const defocusSpread = 1 + defocus * 0.16;
-    const defocusOpacity = Math.max(0.35, 0.92 - defocus * 0.1);
-    for (const item of microCellMeshes) {
-      const pulse = reducedMotion ? 1 : 1 + Math.sin(t * 2.4 + item.phase) * 0.04;
-      const s = item.baseScale * defocusSpread * pulse;
-      item.mesh.scale.set(s, 0.42 * item.baseScale, s);
-      item.mesh.material.opacity = defocusOpacity;
-    }
+    updateRealisticMicroscope(groups['bio-microscopy'], {
+      microFocusUm: state.microFocusUm,
+      timeS: t,
+      dt,
+      reducedMotion,
+    });
   } else if (state.exp === 'bio-cell') {
     groups['bio-cell'].rotation.y += dt * 0.1 * spinScale;
     if (state.mitosisPlaying) {
@@ -4233,30 +3944,21 @@ function animate() {
     }
   } else if (state.exp === 'chem-vsepr') {
     groups['chem-vsepr'].rotation.y += dt * 0.3 * spinScale;
-    const amp = reducedMotion ? 0 : Math.max(0, (state.chemTempK - 100) / 700) * 0.14;
-    for (const a of chemAtoms) {
-      a.mesh.position.set(
-        a.base.x + Math.sin(t * 20 + a.ph) * amp,
-        a.base.y + Math.cos(t * 23 + a.ph) * amp,
-        a.base.z + Math.sin(t * 17 - a.ph) * amp,
-      );
-    }
+    updateRealisticVsepr(groups['chem-vsepr'], {
+      chemTempK: state.chemTempK,
+      timeS: t,
+      reducedMotion,
+    });
   } else if (state.exp === 'chem-kinetics') {
-    const speedScale = Math.sqrt(state.kinTempK / 300) * (reducedMotion ? 0.35 : 1);
-    const prob = state.catalyzed ? 0.032 * speedScale : 0.0025 * speedScale;
-    catalystRing.rotation.y += dt * 0.7 * spinScale;
-    for (const p of kinParticles) {
-      p.mesh.position.addScaledVector(p.vel, dt * speedScale);
-      if (Math.abs(p.mesh.position.x) > 3.7) p.vel.x *= -1;
-      if (Math.abs(p.mesh.position.y) > 2.7) p.vel.y *= -1;
-      if (Math.abs(p.mesh.position.z) > 2.7) p.vel.z *= -1;
-      if (!p.reacted && Math.random() < prob) {
-        p.reacted = true;
-        p.mat.color.setHex(0x34d399);
-        p.mat.emissive.setHex(0x34d399);
-        state.reactedCount++;
-        m3Val.textContent = `${state.reactedCount}/32`;
-      }
+    const kRes = updateRealisticKinetics(groups['chem-kinetics'], {
+      kinTempK: state.kinTempK,
+      catalyzed: state.catalyzed,
+      dt,
+      reducedMotion,
+    });
+    if (kRes && kRes.reactedCount !== state.reactedCount) {
+      state.reactedCount = kRes.reactedCount;
+      m3Val.textContent = `${state.reactedCount}/32`;
     }
   } else if (state.exp === 'chem-ph') {
     const stirBar = groups['chem-ph'].userData?.stirBar;
@@ -4266,16 +3968,21 @@ function animate() {
   } else if (state.exp === 'chem-gas') {
     updateGasParticles(groups['chem-gas'], dt * (reducedMotion ? 0.35 : 1), null);
   } else if (state.exp === 'phys-waves') {
-    updateWaves(t * (reducedMotion ? 0.25 : 1));
+    updateRealisticWaves(groups['phys-waves'], {
+      waveParams: state.waveParams,
+      timeS: t * (reducedMotion ? 0.25 : 1),
+    });
   } else if (state.exp === 'phys-kepler') {
-    const step = stepKeplerOrbit(state.satPos, state.satVel, state.keplerGm, dt * 1.2 * (reducedMotion ? 0.4 : 1));
-    state.satPos = step.pos;
-    state.satVel = step.vel;
-    satMesh.position.set(step.pos.x, step.pos.y, step.pos.z);
-    state.trailPts.push(new THREE.Vector3(step.pos.x, step.pos.y, step.pos.z));
-    if (state.trailPts.length > 260) state.trailPts.shift();
-    trailGeo.setFromPoints(state.trailPts);
-    if (Math.hypot(step.pos.x, step.pos.z) > 26) launchKepler();
+    const kStep = updateRealisticKepler(groups['phys-kepler'], {
+      keplerGm: state.keplerGm,
+      dt,
+      reducedMotion,
+      stepKeplerOrbit,
+    });
+    if (kStep) {
+      state.satPos = kStep.pos;
+      state.satVel = kStep.vel;
+    }
   } else if (state.exp === 'phys-projectile') {
     if (state.projPlaying) {
       const ps = getProjectileState();
@@ -4318,7 +4025,7 @@ function animate() {
   }
 
   controls.update();
-  renderer.render(scene, camera);
+  marcoStudio.renderFrame();
 }
 
 animate();

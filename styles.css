@@ -763,7 +763,7 @@ body.reel-mode .mission-cta { display: none; }
     width: 100%;
     justify-content: flex-start;
   }
-  #btn-reel, .hud-subrow { display: none; }
+  #btn-snap-3d, #btn-reel, .hud-subrow { display: none; }
   .controls-dock {
     bottom: 6px;
     left: 8px;

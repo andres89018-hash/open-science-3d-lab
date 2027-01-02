@@ -1,13 +1,23 @@
-# `open-science-3d-lab` (`v6.0.0`)
+# `open-science-3d-lab` (`v6.1.0`)
 
 <p>
-  <img src="https://img.shields.io/badge/Type-Interactive%203D%20Web%20Lab%20%2B%2016%20Classic%20Books%20Tutor%20%2B%20CLI-0284C7?style=flat-square" alt="Interactive 3D Web Lab + 16 Classic Books Tutor + CLI" />
+  <img src="https://img.shields.io/badge/Type-Interactive%203D%20Web%20Lab%20%2B%20Marco%20PBR%20Studio%20%2B%20CLI-0284C7?style=flat-square" alt="Interactive 3D Web Lab + Marco PBR Studio + CLI" />
   <img src="https://img.shields.io/badge/Modules-18%203D%20Labs%20%C2%B7%2054%20Exam%20Drills%20%C2%B7%2036%20Book%20Cases-38BDF8?style=flat-square" alt="18 3D Labs, 54 Exam Drills, 36 Book Cases" />
   <img src="https://img.shields.io/badge/Runtime%20Deps-0%20NPM%20Packages-2DD4BF?style=flat-square" alt="0 NPM Dependencies" />
   <img src="https://img.shields.io/badge/License-Apache--2.0-6366F1?style=flat-square" alt="Apache-2.0" />
 </p>
 
-Laboratorio científico interactivo en **WebGL / Three.js ESM** (`0` paso de compilación, `$0/mes` en Cloudflare Pages) con **18 módulos 3D** (`6 Biología + 6 Química + 6 Física`), **Entrenador de Examen de 54 retos en 3 niveles** con comprobación 3D en 1 clic, **36 Casos Reales 1-Clic**, **Tutor vivo de 16 Libros Científicos Clásicos** (*OpenStax*, *Feynman Lectures*, *Faraday* y *College Physics 2e*, con **54 Detectores Vivos de Trampas de Examen** y **18 Pizarras Paso a Paso**), **18 Puentes Interdisciplinarios Bio · Quím · Fís + Glosario de 36 términos SI**, **18 Experimentos Caseros Seguros estilo Faraday**, **Modo Bachillerato (Misiones `0/18` a `18/18` + Ficha Lab)**, **Modo Avanzado con rigor SI** y **`scilab`**, una CLI bioanalítica y física de **18 comandos** sin dependencias npm.
+Laboratorio científico interactivo en **WebGL / Three.js ESM** (`0` paso de compilación, `$0/mes` en Cloudflare Pages) potenciado con **Marco 3D Studio Realism (PBR + IBL `RoomEnvironment` + Refracción Borosilicato `IOR 1.52` + `PCFSoftShadowMap` + `UnrealBloomPass` selectivo + Geometrías Biofísicas Torneadas)** y captura instantánea `Foto 3D` HD. Incluye **18 módulos 3D** (`6 Biología + 6 Química + 6 Física`), **Entrenador de Examen de 54 retos en 3 niveles** con comprobación 3D en 1 clic, **36 Casos Reales 1-Clic**, **Tutor vivo de 16 Libros Científicos Clásicos** (*OpenStax*, *Feynman Lectures*, *Faraday* y *College Physics 2e*, con **54 Detectores Vivos de Trampas de Examen** y **18 Pizarras Paso a Paso**), **18 Puentes Interdisciplinarios Bio · Quím · Fís + Glosario de 36 términos SI**, **18 Experimentos Caseros Seguros estilo Faraday**, **Modo Bachillerato (Misiones `0/18` a `18/18` + Ficha Lab)**, **Modo Avanzado con rigor SI** y **`scilab`**, una CLI bioanalítica y física de **18 comandos** sin dependencias npm.
+
+---
+
+## Marco 3D Studio Realism (`v6.1.0`)
+
+- **Iluminación basada en imagen (`RoomEnvironment` + `PMREMGenerator`):** reflejos físicos reales sobre cristalería de laboratorio, objetivos metálicos maquinados y aleaciones cepilladas.
+- **Materiales PBR físicos:** vidrio borosilicato con transmisión y refracción real (`IOR 1.52`), soluciones acuosas (`IOR 1.333`), acero y aluminio cepillado procedural con micro-relieve y tejidos celulares orgánicos con brillo de membrana (`sheen` + `clearcoat`).
+- **Sombras suaves y pedestal de calibración:** mapa de sombras `PCFSoftShadowMap` (`2048x2048`) proyectado sobre un pedestal radial con retícula métrica sin bordes duros, sincronizado automáticamente con la altura de cada módulo.
+- **Post-procesado selectivo `UnrealBloomPass`:** umbral calibrado para resaltar únicamente haces láser, fluorescencia GFP/DAPI/mCherry, potenciales de acción, llamas de emisión y destellos de estado de transición sin quemar la lectura científica.
+- **Geometrías biofísicas torneadas y captura `Foto 3D`:** eritrocitos bicóncavos de Evans-Fung, doble hélice B-DNA con surcos mayor/menor y ARN polimerasa, neurona multipolar con vainas de Schwann y nodos de Ranvier, microscopio con revólver giratorio y menisco de aceite, reactor de cinética con manómetro, cuba de ondas con actuadores, sonda espacial de Kepler y botón **`Foto 3D`** para exportar capturas PNG HD en un clic.
 
 ---
 

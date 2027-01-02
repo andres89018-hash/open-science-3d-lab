@@ -25,6 +25,16 @@ import {
   REFERENCE_BULB_POWER_W,
   computeCircuitState,
 } from '../science/circuits_ohm.mjs';
+import {
+  makeBorosilicateGlassMat,
+  makeLiquidMat,
+  makeBrushedMetalMat,
+  makeOrganicCellMat,
+  makeEmissiveGlowMat,
+  createBiconcaveRbcGeometry,
+  createLabBeakerGeometry,
+  enableGroupShadows,
+} from './marco_studio.mjs';
 
 const UP_VEC = new THREE.Vector3(0, 1, 0);
 const PLOT_FONT = '600 9px "JetBrains Mono", ui-monospace, SFMono-Regular, monospace';
@@ -258,104 +268,144 @@ function buildErythrocyteMesh(osm) {
   const isLysis = osm.cellState === 'LISIS_HEMOLISIS';
   const isCrenation = osm.cellState === 'CRENACION';
 
-  // Factor de inflado: 0 = disco biconcavo normal, 1 = esfera hinchada a punto de lisis
-  const swellFactor = clamp((volRatio - 0.95) / 0.5, 0, 1);
-
-  const profile = [];
-  const samples = 24;
-  const maxR = 1.05;
-  for (let i = 0; i <= samples; i++) {
-    const t = i / samples; // 0 (polo inferior) -> 1 (polo superior)
-    const theta = (t - 0.5) * Math.PI;
-    const rNorm = Math.cos(theta);
-    const r = Math.max(0.008, rNorm * maxR);
-
-    // Perfil biconcavo clasico de eritrocito que se hincha hacia una esfera
-    const biconcaveY = Math.sin(theta) * (0.24 + 0.46 * rNorm * rNorm);
-    const sphereY = Math.sin(theta) * 0.96;
-    const y = lerp(biconcaveY, sphereY, swellFactor);
-    profile.push(new THREE.Vector2(r, y));
-  }
-
-  const rbcGeo = new THREE.LatheGeometry(profile, 36);
-  const rbcColor = isCrenation ? 0xdc2626 : isLysis ? 0xf87171 : 0xef4444;
-  const rbcMat = makeGlossMat(rbcColor, {
-    emissive: isLysis ? 0xef4444 : 0x991b1b,
-    emissiveIntensity: isLysis ? 0.34 : 0.22,
-    roughness: isCrenation ? 0.36 : 0.22,
-    clearcoat: 0.85,
-    transparent: isLysis,
-    opacity: isLysis ? 0.72 : 1.0,
-  });
-
-  const bodyMesh = new THREE.Mesh(rbcGeo, rbcMat);
-  bodyMesh.scale.setScalar(linearScale);
-  bodyMesh.rotation.x = 0.32;
-  bodyMesh.rotation.z = -0.18;
-  cellGroup.add(bodyMesh);
-
   let burstParticles = [];
 
-  if (isCrenation) {
-    // Protuberancias espinosas (crenacion) en celula encogida
-    const spikeMat = makeGlossMat(0xef4444, {
-      emissive: 0x7f1d1d,
-      emissiveIntensity: 0.28,
-      roughness: 0.34,
-    });
-    const spikeGeo = new THREE.ConeGeometry(0.11, 0.32, 8);
-    const spikeCount = 20;
-    const goldenAngle = Math.PI * (3 - Math.sqrt(5));
-    for (let i = 0; i < spikeCount; i++) {
-      const yy = 1 - (i / (spikeCount - 1)) * 2;
-      const rad = Math.sqrt(Math.max(0, 1 - yy * yy));
-      const ang = goldenAngle * i;
-      const dir = new THREE.Vector3(Math.cos(ang) * rad, yy * 0.55, Math.sin(ang) * rad).normalize();
-      const spike = new THREE.Mesh(spikeGeo, spikeMat);
-      spike.position.copy(dir).multiplyScalar(0.84 * linearScale);
-      spike.quaternion.setFromUnitVectors(UP_VEC, dir);
-      cellGroup.add(spike);
-    }
-  }
-
   if (isLysis) {
-    // Grieta de ruptura y particulas de hemoglobina liberadas
-    const ruptureRing = new THREE.Mesh(
-      new THREE.TorusGeometry(0.55 * linearScale, 0.036, 8, 28, Math.PI * 1.45),
-      makeGlossMat(0xfca5a5, { emissive: 0xef4444, emissiveIntensity: 0.9 }),
-    );
-    ruptureRing.position.set(0.38, 0.35, 0.58);
-    ruptureRing.rotation.set(0.4, 0.5, 0.2);
-    cellGroup.add(ruptureRing);
-
-    const burstMat = makeGlossMat(0xf87171, {
-      emissive: 0xef4444,
-      emissiveIntensity: 0.65,
+    // Esferocito hinchado translucido a punto de ruptura osmotica
+    const sphereGeo = new THREE.SphereGeometry(1.02, 36, 28);
+    const lysisMat = makeOrganicCellMat(0xf87171, {
+      sheen: 0.85,
+      clearcoat: 0.7,
+      roughness: 0.22,
+      emissive: 0xdc2626,
+      emissiveIntensity: 0.24,
       transparent: true,
-      opacity: 0.88,
+      opacity: 0.62,
+      depthWrite: false,
+      side: THREE.DoubleSide,
     });
-    const burstGeo = new THREE.SphereGeometry(0.068, 10, 10);
+    const bodyMesh = new THREE.Mesh(sphereGeo, lysisMat);
+    bodyMesh.scale.setScalar(linearScale);
+    cellGroup.add(bodyMesh);
+
+    // Grieta de membrana desgarrada (anillo irregular + bordes evertidos)
+    const tearRimMat = makeOrganicCellMat(0xfca5a5, {
+      sheen: 0.85,
+      clearcoat: 0.7,
+      emissive: 0xef4444,
+      emissiveIntensity: 0.62,
+      roughness: 0.26,
+    });
+    const tearArc1 = new THREE.Mesh(
+      new THREE.TorusGeometry(0.46 * linearScale, 0.036, 10, 28, Math.PI * 1.45),
+      tearRimMat,
+    );
+    tearArc1.position.set(0.36 * linearScale, 0.34 * linearScale, 0.64 * linearScale);
+    tearArc1.rotation.set(0.45, 0.55, 0.25);
+    cellGroup.add(tearArc1);
+
+    const tearArc2 = new THREE.Mesh(
+      new THREE.TorusGeometry(0.38 * linearScale, 0.024, 8, 22, Math.PI * 1.1),
+      makeEmissiveGlowMat(0xfef2f2, 0.9),
+    );
+    tearArc2.position.set(0.34 * linearScale, 0.31 * linearScale, 0.66 * linearScale);
+    tearArc2.rotation.set(0.52, 0.48, -0.75);
+    cellGroup.add(tearArc2);
+
+    // Granulos de hemoglobina liberados desde la grieta
+    const hbMat = makeOrganicCellMat(0xef4444, {
+      sheen: 0.85,
+      clearcoat: 0.75,
+      emissive: 0xdc2626,
+      emissiveIntensity: 0.52,
+    });
+    const hbGeo = new THREE.SphereGeometry(0.064, 12, 12);
     const rand = seededRandom(901);
-    for (let i = 0; i < 16; i++) {
-      const dir = new THREE.Vector3(rand() * 2 - 1, rand() * 2 - 1, rand() * 2 - 1).normalize();
-      const dist = lerp(0.95, 1.65, rand());
-      const mesh = new THREE.Mesh(burstGeo, burstMat);
+    const tearDir = new THREE.Vector3(0.42, 0.38, 0.82).normalize();
+    for (let i = 0; i < 20; i++) {
+      const jitter = new THREE.Vector3(rand() * 2 - 1, rand() * 2 - 1, rand() * 2 - 1).normalize();
+      const dir = i < 12 ? tearDir.clone().lerp(jitter, 0.42).normalize() : jitter;
+      const dist = lerp(0.92, 1.68, rand());
+      const mesh = new THREE.Mesh(hbGeo, hbMat);
       mesh.position.copy(dir).multiplyScalar(dist);
+      mesh.scale.setScalar(lerp(0.75, 1.25, rand()));
       cellGroup.add(mesh);
       burstParticles.push({
         mesh,
         dir,
         phase: rand(),
-        speed: lerp(0.35, 0.72, rand()),
-        minR: 0.85 * linearScale,
-        maxR: 1.72,
+        speed: lerp(0.32, 0.7, rand()),
+        minR: 0.86 * linearScale,
+        maxR: 1.74,
       });
     }
+  } else if (isCrenation) {
+    // Equinocito encogido con geometria biofisica base y espiculas organicas redondeadas
+    const rbcGeo = createBiconcaveRbcGeometry(0.96, 44);
+    const crenationMat = makeOrganicCellMat(0xdc2626, {
+      sheen: 0.85,
+      clearcoat: 0.7,
+      roughness: 0.34,
+      emissive: 0x7f1d1d,
+      emissiveIntensity: 0.14,
+    });
+    const bodyMesh = new THREE.Mesh(rbcGeo, crenationMat);
+    bodyMesh.scale.setScalar(linearScale);
+    bodyMesh.rotation.x = 0.42;
+    bodyMesh.rotation.z = -0.2;
+    cellGroup.add(bodyMesh);
+
+    const blebMat = makeOrganicCellMat(0xb91c1c, {
+      sheen: 0.85,
+      clearcoat: 0.72,
+      roughness: 0.32,
+      emissive: 0x7f1d1d,
+      emissiveIntensity: 0.16,
+    });
+    const stemGeo = new THREE.CapsuleGeometry(0.068, 0.14, 8, 12);
+    const tipGeo = new THREE.SphereGeometry(0.095, 12, 12);
+    const spiculeCount = 24;
+    const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+    const spiculeGroup = new THREE.Group();
+    spiculeGroup.rotation.copy(bodyMesh.rotation);
+    for (let i = 0; i < spiculeCount; i++) {
+      const yy = 1 - (i / (spiculeCount - 1)) * 2;
+      const rad = Math.sqrt(Math.max(0, 1 - yy * yy));
+      const ang = goldenAngle * i;
+      const dir = new THREE.Vector3(Math.cos(ang) * rad, yy * 0.48, Math.sin(ang) * rad).normalize();
+      const baseR = (0.58 + 0.34 * rad) * linearScale;
+      const spicule = new THREE.Group();
+      const stem = new THREE.Mesh(stemGeo, blebMat);
+      stem.position.y = 0.08;
+      const bulb = new THREE.Mesh(tipGeo, blebMat);
+      bulb.position.y = 0.19;
+      spicule.add(stem, bulb);
+      spicule.position.copy(dir).multiplyScalar(baseR);
+      spicule.quaternion.setFromUnitVectors(UP_VEC, dir);
+      spiculeGroup.add(spicule);
+    }
+    cellGroup.add(spiculeGroup);
+  } else {
+    // Disco biconcavo biofisico exacto de Evans-Fung (NORMAL / isotonico)
+    const rbcGeo = createBiconcaveRbcGeometry(1.08, 48);
+    const rbcMat = makeOrganicCellMat(0xdc2626, {
+      sheen: 0.85,
+      clearcoat: 0.7,
+      roughness: 0.26,
+      emissive: 0x991b1b,
+      emissiveIntensity: 0.14,
+    });
+    const bodyMesh = new THREE.Mesh(rbcGeo, rbcMat);
+    const swellY = lerp(1.0, 1.38, clamp((volRatio - 1.0) / 0.42, 0, 1));
+    bodyMesh.scale.set(linearScale, linearScale * swellY, linearScale);
+    bodyMesh.rotation.x = 0.44;
+    bodyMesh.rotation.z = -0.22;
+    cellGroup.add(bodyMesh);
   }
 
   return {
     cellGroup,
-    boundaryRadius: clamp(1.08 * linearScale, 0.78, 1.38),
+    boundaryRadius: clamp(1.1 * linearScale, 0.8, 1.38),
     burstParticles,
   };
 }
@@ -367,16 +417,39 @@ function buildPlantOsmosisMesh(osm) {
 
   const hw = 1.24;
   const hh = 0.96;
-  const hd = 0.86;
-  const barR = 0.085;
+  const hd = 0.84;
+  const wallThick = 0.11;
 
-  // Pared celular rectangular rigida (0x22c55e) formada por marco 3D + paneles translucidos
-  const wallFrameMat = makeGlossMat(0x22c55e, {
+  // Pared rigida de celulosa biselada en corte 3D (frente abierto para ver organelos y vacuola)
+  const celluloseMat = makeOrganicCellMat(0x16a34a, {
+    roughness: 0.4,
+    clearcoat: 0.36,
+    sheen: 0.58,
+    emissive: 0x14532d,
+    emissiveIntensity: isTurgid ? 0.22 : 0.12,
+  });
+  const bevelTrimMat = makeOrganicCellMat(0x22c55e, {
+    roughness: 0.34,
+    clearcoat: 0.45,
+    sheen: 0.65,
     emissive: 0x15803d,
-    emissiveIntensity: isTurgid ? 0.34 : 0.2,
-    roughness: 0.32,
+    emissiveIntensity: 0.18,
   });
 
+  // 5 paneles prismáticos (trasero, superior, inferior, izquierdo, derecho) formando corte 3D
+  const backWall = new THREE.Mesh(new THREE.BoxGeometry(hw * 2, hh * 2, wallThick), celluloseMat);
+  backWall.position.z = -hd;
+  const topWall = new THREE.Mesh(new THREE.BoxGeometry(hw * 2, wallThick, hd * 2), celluloseMat);
+  topWall.position.y = hh;
+  const botWall = new THREE.Mesh(new THREE.BoxGeometry(hw * 2, wallThick, hd * 2), celluloseMat);
+  botWall.position.y = -hh;
+  const leftWall = new THREE.Mesh(new THREE.BoxGeometry(wallThick, hh * 2, hd * 2), celluloseMat);
+  leftWall.position.x = -hw;
+  const rightWall = new THREE.Mesh(new THREE.BoxGeometry(wallThick, hh * 2, hd * 2), celluloseMat);
+  rightWall.position.x = hw;
+  cellGroup.add(backWall, topWall, botWall, leftWall, rightWall);
+
+  // Biseles cilindricos en las 12 aristas y esquinas redondeadas de la pared celular
   const corners = [
     new THREE.Vector3(-hw, -hh, -hd),
     new THREE.Vector3(hw, -hh, -hd),
@@ -393,102 +466,153 @@ function buildPlantOsmosisMesh(osm) {
     [0, 4], [1, 5], [2, 6], [3, 7],
   ];
   for (const [a, b] of edges) {
-    const beam = makeCylinderBetween(corners[a], corners[b], barR, barR, wallFrameMat, 10);
-    if (beam) cellGroup.add(beam);
+    const bevel = makeCylinderBetween(corners[a], corners[b], 0.088, 0.088, bevelTrimMat, 12);
+    if (bevel) cellGroup.add(bevel);
   }
-  const jointGeo = new THREE.SphereGeometry(barR * 1.15, 10, 10);
+  const cornerGeo = new THREE.SphereGeometry(0.1, 12, 12);
   for (const c of corners) {
-    const joint = new THREE.Mesh(jointGeo, wallFrameMat);
+    const joint = new THREE.Mesh(cornerGeo, bevelTrimMat);
     joint.position.copy(c);
     cellGroup.add(joint);
   }
 
-  // Caras translucidas de la pared rigida
-  const wallShell = new THREE.Mesh(
-    new THREE.BoxGeometry(hw * 2, hh * 2, hd * 2),
-    makeGlassMat(0x22c55e, 0.14, { emissive: 0x166534, emissiveIntensity: 0.12 }),
-  );
-  cellGroup.add(wallShell);
+  // Plasmodesmos: canales citoplasmaticos atravesando la pared de celulosa
+  const plasmoMat = makeEmissiveGlowMat(0x86efac, 0.72);
+  const plasmoGeo = new THREE.CylinderGeometry(0.024, 0.024, wallThick * 1.45, 8);
+  for (const side of [-1, 1]) {
+    for (const py of [-0.42, 0.0, 0.42]) {
+      const pore = new THREE.Mesh(plasmoGeo, plasmoMat);
+      pore.rotation.z = Math.PI / 2;
+      pore.position.set(side * hw, py, 0.12);
+      cellGroup.add(pore);
+    }
+  }
+  for (const px of [-0.55, 0.0, 0.55]) {
+    const topPore = new THREE.Mesh(plasmoGeo, plasmoMat);
+    topPore.position.set(px, hh, 0.1);
+    const botPore = new THREE.Mesh(plasmoGeo, plasmoMat);
+    botPore.position.set(px, -hh, 0.1);
+    cellGroup.add(topPore, botPore);
+  }
 
-  // Escala del protoplasto interno: firme contra la pared en TURGENTE, desprendido en PLASMOLISIS
+  // Protoplasto y membrana plasmatica: pegada en TURGENTE, desprendida en PLASMOLISIS
   const protoScale = isTurgid
-    ? 0.94
+    ? 0.93
     : isPlasmolysis
-      ? clamp(lerp(0.52, 0.68, (osm.volumeRatio - 0.45) / 0.33), 0.5, 0.7)
-      : 0.84;
+      ? clamp(lerp(0.5, 0.66, (osm.volumeRatio - 0.45) / 0.33), 0.48, 0.68)
+      : 0.83;
 
-  const membraneMat = makeGlassMat(0x86efac, isTurgid ? 0.32 : 0.42, {
+  const membraneMat = makeOrganicCellMat(0x86efac, {
+    sheen: 0.75,
+    clearcoat: 0.65,
     emissive: 0x4ade80,
-    emissiveIntensity: isTurgid ? 0.28 : 0.18,
+    emissiveIntensity: isTurgid ? 0.2 : 0.14,
+    transparent: true,
+    opacity: isTurgid ? 0.28 : 0.4,
+    depthWrite: false,
+    side: THREE.DoubleSide,
   });
 
   const protoMesh = isPlasmolysis
-    ? new THREE.Mesh(new THREE.SphereGeometry(0.95, 24, 18), membraneMat)
+    ? new THREE.Mesh(new THREE.SphereGeometry(0.94, 28, 22), membraneMat)
     : new THREE.Mesh(
-        new THREE.BoxGeometry(hw * 1.88 * protoScale, hh * 1.86 * protoScale, hd * 1.84 * protoScale),
+        new THREE.BoxGeometry(hw * 1.82 * protoScale, hh * 1.8 * protoScale, hd * 1.76 * protoScale),
         membraneMat,
       );
   if (isPlasmolysis) {
-    protoMesh.scale.set(1.12 * protoScale, 0.86 * protoScale, 0.82 * protoScale);
+    protoMesh.scale.set(1.12 * protoScale, 0.86 * protoScale, 0.8 * protoScale);
   }
   cellGroup.add(protoMesh);
 
-  // Vacuola central azul (presiona contra la membrana en TURGENTE, se contrae en PLASMOLISIS)
-  const vacScale = isTurgid ? 0.92 : isPlasmolysis ? protoScale * 0.62 : 0.72;
+  // Gran vacuola central de agua refractiva (makeLiquidMat)
+  const vacScale = isTurgid ? 0.92 : isPlasmolysis ? protoScale * 0.6 : 0.72;
   const vacuole = new THREE.Mesh(
-    new THREE.SphereGeometry(0.86, 24, 18),
-    makeGlossMat(0x0ea5e9, {
+    new THREE.SphereGeometry(0.84, 30, 22),
+    makeLiquidMat(0x38bdf8, {
+      opacity: isTurgid ? 0.88 : 0.74,
+      transmission: 0.68,
+      thickness: 0.85,
       emissive: 0x0284c7,
-      emissiveIntensity: isTurgid ? 0.42 : 0.22,
-      transparent: true,
-      opacity: isTurgid ? 0.76 : 0.64,
-      roughness: 0.16,
+      emissiveIntensity: isTurgid ? 0.22 : 0.1,
     }),
   );
-  vacuole.scale.set(1.22 * vacScale, 0.86 * vacScale, 0.78 * vacScale);
+  vacuole.scale.set(1.22 * vacScale, 0.84 * vacScale, 0.76 * vacScale);
   cellGroup.add(vacuole);
 
-  // Cloroplastos perifericos y nucleo dentro del protoplasto
-  const chloroMat = makeGlossMat(0x16a34a, { emissive: 0x22c55e, emissiveIntensity: 0.3 });
-  const chloroGeo = new THREE.CapsuleGeometry(0.08, 0.14, 6, 8);
+  // Cloroplastos con pilas internas de tilacoides (grana)
+  const chloroShellMat = makeOrganicCellMat(0x15803d, {
+    sheen: 0.7,
+    clearcoat: 0.65,
+    transparent: true,
+    opacity: 0.84,
+    depthWrite: false,
+  });
+  const thylakoidMat = makeOrganicCellMat(0x4ade80, {
+    emissive: 0x22c55e,
+    emissiveIntensity: 0.24,
+    roughness: 0.28,
+  });
+  const chloroGeo = new THREE.SphereGeometry(0.15, 16, 12);
+  const discGeo = new THREE.CylinderGeometry(0.044, 0.044, 0.018, 10);
   const chloroOffsets = [
-    [-0.78, 0.42, 0.32],
-    [0.74, -0.38, 0.34],
-    [0.68, 0.44, -0.28],
-    [-0.72, -0.42, -0.26],
+    [-0.78, 0.44, 0.3],
+    [0.74, -0.4, 0.32],
+    [0.68, 0.46, -0.22],
+    [-0.72, -0.44, -0.2],
+    [0.14, 0.56, 0.34],
   ];
   for (const [cx, cy, cz] of chloroOffsets) {
-    const ch = new THREE.Mesh(chloroGeo, chloroMat);
-    ch.position.set(cx * protoScale, cy * protoScale, cz * protoScale);
-    ch.rotation.z = Math.PI / 3;
-    cellGroup.add(ch);
+    const chloro = new THREE.Group();
+    const shell = new THREE.Mesh(chloroGeo, chloroShellMat);
+    shell.scale.set(1.35, 0.65, 0.85);
+    chloro.add(shell);
+    for (const gx of [-0.07, 0.0, 0.07]) {
+      for (let stack = -1; stack <= 1; stack++) {
+        const disc = new THREE.Mesh(discGeo, thylakoidMat);
+        disc.position.set(gx, stack * 0.024, 0);
+        chloro.add(disc);
+      }
+    }
+    chloro.position.set(cx * protoScale, cy * protoScale, cz * protoScale);
+    chloro.rotation.set(0.25, 0.35, Math.PI / 5);
+    cellGroup.add(chloro);
   }
 
-  const nucleus = new THREE.Mesh(
-    new THREE.SphereGeometry(0.18, 14, 14),
-    makeGlossMat(0x6366f1, { emissive: 0x4f46e5, emissiveIntensity: 0.35 }),
-  );
-  nucleus.position.set(-0.66 * protoScale, 0.18 * protoScale, 0.32 * protoScale);
-  cellGroup.add(nucleus);
-
-  // En plasmolisis, mostrar hebras de Hecht desde el protoplasto retraido hacia la pared rigida
-  if (isPlasmolysis) {
-    const strandMat = makeGlossMat(0x4ade80, {
-      emissive: 0x22c55e,
-      emissiveIntensity: 0.35,
+  // Nucleo celular con nucleolo interno
+  const nucleusGroup = new THREE.Group();
+  const nucShell = new THREE.Mesh(
+    new THREE.SphereGeometry(0.19, 18, 16),
+    makeOrganicCellMat(0x6366f1, {
+      sheen: 0.72,
+      clearcoat: 0.6,
+      emissive: 0x4338ca,
+      emissiveIntensity: 0.24,
       transparent: true,
-      opacity: 0.65,
-    });
+      opacity: 0.88,
+      depthWrite: false,
+    }),
+  );
+  const nucleolus = new THREE.Mesh(
+    new THREE.SphereGeometry(0.075, 12, 12),
+    makeOrganicCellMat(0x312e81, { emissive: 0x4f46e5, emissiveIntensity: 0.35 }),
+  );
+  nucleusGroup.add(nucShell, nucleolus);
+  nucleusGroup.position.set(-0.64 * protoScale, 0.14 * protoScale, 0.32 * protoScale);
+  cellGroup.add(nucleusGroup);
+
+  // Puentes de Hecht visibles desde las esquinas de la pared hacia el protoplasto retraido en PLASMOLISIS
+  if (isPlasmolysis) {
+    const hechtMat = makeEmissiveGlowMat(0x4ade80, 0.82, { transparent: true, opacity: 0.78 });
     for (const c of corners) {
-      const innerAnchor = c.clone().multiplyScalar(protoScale * 0.52);
-      const strand = makeCylinderBetween(innerAnchor, c, 0.016, 0.012, strandMat, 6);
+      const innerAnchor = c.clone().multiplyScalar(protoScale * 0.48);
+      const strand = makeCylinderBetween(innerAnchor, c, 0.014, 0.022, hechtMat, 8);
       if (strand) cellGroup.add(strand);
     }
   }
 
-  // En turgencia, flechas cortas de presion de turgencia contra la pared
+  // Flechas de presion de turgencia contra la pared rigida en TURGENTE
   if (isTurgid) {
-    const turgorMat = makeGlossMat(0x38bdf8, { emissive: 0x0ea5e9, emissiveIntensity: 0.65 });
+    const turgorMat = makeEmissiveGlowMat(0x38bdf8, 1.15);
     const arrowDirs = [
       new THREE.Vector3(1, 0, 0),
       new THREE.Vector3(-1, 0, 0),
@@ -496,8 +620,8 @@ function buildPlantOsmosisMesh(osm) {
       new THREE.Vector3(0, -1, 0),
     ];
     for (const d of arrowDirs) {
-      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.22, 10), turgorMat);
-      tip.position.set(d.x * (hw - 0.18), d.y * (hh - 0.16), 0);
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.088, 0.22, 12), turgorMat);
+      tip.position.set(d.x * (hw - 0.2), d.y * (hh - 0.18), 0.18);
       tip.quaternion.setFromUnitVectors(UP_VEC, d);
       cellGroup.add(tip);
     }
@@ -510,10 +634,34 @@ function buildPlantOsmosisMesh(osm) {
   };
 }
 
+function buildWaterTriadMesh(oxygenGeo, hydrogenGeo, bondGeo, oxygenMat, hydrogenMat, bondMat) {
+  const triad = new THREE.Group();
+  const halfAngle = (104.5 * Math.PI) / 360;
+  const bondLen = 0.084;
+
+  const oxygen = new THREE.Mesh(oxygenGeo, oxygenMat);
+  triad.add(oxygen);
+
+  for (const sign of [-1, 1]) {
+    const hx = sign * Math.sin(halfAngle) * bondLen;
+    const hy = -Math.cos(halfAngle) * bondLen;
+    const hMesh = new THREE.Mesh(hydrogenGeo, hydrogenMat);
+    hMesh.position.set(hx, hy, 0);
+    triad.add(hMesh);
+
+    const bMesh = new THREE.Mesh(bondGeo, bondMat);
+    bMesh.position.set(hx * 0.5, hy * 0.5, 0);
+    bMesh.rotation.z = sign * (Math.PI - halfAngle);
+    triad.add(bMesh);
+  }
+  return triad;
+}
+
 /**
- * Renderiza el modulo 1E de Osmosis: vaso de vidrio translucido con solucion tenida
- * segun concentracion de soluto, membrana semipermeable, eritrocito o celula vegetal
- * y 28 esferas de agua cian + iones de soluto ambar animables.
+ * Renderiza el modulo 1E de Osmosis: vaso de precipitados de borosilicato torneado real
+ * con marcas de graduacion en mL, base metalica cepillada, solucion acuosa refractiva con menisco
+ * concavo, eritrocito biconcavo de Evans-Fung o celula vegetal prismatica en corte 3D,
+ * y 28 triadas reales H-O-H (104.5 grados) + iones de soluto ambar animables.
  */
 export function renderOsmosisScene(group, state = {}) {
   clearGroup(group);
@@ -523,78 +671,112 @@ export function renderOsmosisScene(group, state = {}) {
   const beakerR = 2.42;
   const beakerH = 4.05;
   const beakerBaseY = -2.02;
-  const liquidH = 3.35;
+  const liquidH = 3.32;
   const liquidTopY = beakerBaseY + liquidH;
 
-  // Base de laboratorio
+  // Base metalica cepillada de laboratorio con aro de acero inoxidable
   const pedestal = new THREE.Mesh(
-    new THREE.CylinderGeometry(beakerR + 0.35, beakerR + 0.48, 0.28, 40),
-    makeMetalMat('#1e293b', 0.4, 0.65),
+    new THREE.CylinderGeometry(beakerR + 0.34, beakerR + 0.48, 0.24, 48),
+    makeBrushedMetalMat(0x334155, { roughness: 0.28, metalness: 0.84 }),
   );
-  pedestal.position.y = beakerBaseY - 0.16;
+  pedestal.position.y = beakerBaseY - 0.14;
   group.add(pedestal);
 
-  // Vaso de precipitados translucido
-  const glassWall = new THREE.Mesh(
-    new THREE.CylinderGeometry(beakerR, beakerR, beakerH, 40, 1, true),
-    makeGlassMat('#cbd5e1', 0.16),
+  const collarRing = new THREE.Mesh(
+    new THREE.TorusGeometry(beakerR + 0.14, 0.045, 12, 48),
+    makeBrushedMetalMat(0xcbd5e1, { roughness: 0.2, metalness: 0.92 }),
   );
-  glassWall.position.y = beakerBaseY + beakerH * 0.5;
-  group.add(glassWall);
+  collarRing.rotation.x = Math.PI / 2;
+  collarRing.position.y = beakerBaseY - 0.01;
+  group.add(collarRing);
 
-  const glassBottom = new THREE.Mesh(
-    new THREE.CylinderGeometry(beakerR, beakerR, 0.08, 40),
-    makeGlassMat('#cbd5e1', 0.22),
+  // Vaso de precipitados (Beaker) de borosilicato torneado real
+  const beakerMesh = new THREE.Mesh(
+    createLabBeakerGeometry(beakerR, beakerH, 52),
+    makeBorosilicateGlassMat(0xe0f2fe, { opacity: 0.92, thickness: 0.42 }),
   );
-  glassBottom.position.y = beakerBaseY + 0.02;
-  group.add(glassBottom);
+  beakerMesh.position.y = beakerBaseY;
+  group.add(beakerMesh);
 
-  const beakerRim = new THREE.Mesh(
-    new THREE.TorusGeometry(beakerR, 0.055, 10, 44),
-    makeGlassMat('#e2e8f0', 0.45),
-  );
-  beakerRim.rotation.x = Math.PI / 2;
-  beakerRim.position.y = beakerBaseY + beakerH;
-  group.add(beakerRim);
-
-  // Marcas de volumen en el frente del vaso
-  const tickMat = new THREE.MeshBasicMaterial({ color: '#e2e8f0', transparent: true, opacity: 0.42 });
-  for (let i = 1; i <= 4; i++) {
-    const ty = beakerBaseY + i * 0.72;
-    const tick = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.022, 0.01), tickMat);
-    tick.position.set(-beakerR * 0.45, ty, beakerR * 0.9);
+  // Marcas de graduacion blancas en mL sobre el frente del vaso
+  const gradMat = new THREE.MeshBasicMaterial({
+    color: 0xf8fafc,
+    transparent: true,
+    opacity: 0.72,
+    depthWrite: false,
+  });
+  const mlValues = [100, 200, 300, 400];
+  for (let i = 1; i <= 8; i++) {
+    const isMajor = i % 2 === 0;
+    const ty = beakerBaseY + 0.4 + i * 0.36;
+    const arcLen = isMajor ? 0.34 : 0.18;
+    const tick = new THREE.Mesh(new THREE.BoxGeometry(arcLen, isMajor ? 0.022 : 0.014, 0.012), gradMat);
+    const angle = -0.44;
+    const rx = Math.sin(angle) * (beakerR + 0.012);
+    const rz = Math.cos(angle) * (beakerR + 0.012);
+    tick.position.set(rx, ty, rz);
+    tick.rotation.y = angle;
     group.add(tick);
+
+    if (isMajor) {
+      const mlVal = mlValues[i / 2 - 1];
+      const mlLbl = makeLabelSprite(`${mlVal} mL`, {
+        color: '#f8fafc',
+        fontSize: 18,
+        padX: 4,
+        padY: 2,
+        heightWorld: 0.16,
+        depthTest: true,
+      });
+      if (mlLbl) {
+        mlLbl.position.set(rx + 0.32, ty, rz + 0.12);
+        group.add(mlLbl);
+      }
+    }
   }
 
-  // Solucion acuosa tenida segun concentracion de soluto
+  // Columna de solucion acuosa refractiva con menisco concavo superior (LatheGeometry)
   const concFrac = clamp(params.extConcentrationM / 0.6, 0, 1);
-  const solColor = new THREE.Color('#0ea5e9').lerp(new THREE.Color('#f59e0b'), concFrac * 0.62);
-  const liquidMat = makeGlassMat(solColor, lerp(0.14, 0.26, concFrac), {
-    emissive: solColor,
-    emissiveIntensity: 0.12,
-  });
-  const liquidCyl = new THREE.Mesh(
-    new THREE.CylinderGeometry(beakerR - 0.07, beakerR - 0.07, liquidH, 36, 1, false),
-    liquidMat,
-  );
-  liquidCyl.position.y = beakerBaseY + liquidH * 0.5 + 0.04;
-  group.add(liquidCyl);
-
-  const meniscus = new THREE.Mesh(
-    new THREE.CircleGeometry(beakerR - 0.08, 36),
-    makeGlossMat(solColor, {
+  const solColor = new THREE.Color('#0ea5e9').lerp(new THREE.Color('#f59e0b'), concFrac * 0.58);
+  const liqR = beakerR - 0.08;
+  const meniscusDepth = 0.095;
+  const liqPts = [
+    new THREE.Vector2(0, 0.09),
+    new THREE.Vector2(liqR, 0.09),
+    new THREE.Vector2(liqR, liquidH),
+  ];
+  const menSteps = 14;
+  for (let i = 1; i <= menSteps; i++) {
+    const u = i / menSteps;
+    const r = liqR * (1 - u);
+    const dip = meniscusDepth * (1 - (r / liqR) * (r / liqR));
+    liqPts.push(new THREE.Vector2(r, liquidH - dip));
+  }
+  const liquidGeo = new THREE.LatheGeometry(liqPts, 48);
+  liquidGeo.computeVertexNormals();
+  const liquidMesh = new THREE.Mesh(
+    liquidGeo,
+    makeLiquidMat(solColor, {
+      opacity: lerp(0.76, 0.86, concFrac),
+      transmission: 0.64,
+      thickness: 0.9,
       emissive: solColor,
-      emissiveIntensity: 0.24,
-      transparent: true,
-      opacity: 0.34,
-      depthWrite: false,
+      emissiveIntensity: 0.07,
     }),
   );
-  meniscus.rotation.x = -Math.PI / 2;
-  meniscus.position.y = liquidTopY + 0.04;
-  group.add(meniscus);
+  liquidMesh.position.y = beakerBaseY;
+  group.add(liquidMesh);
 
-  // Celula central (eritrocito o vegetal)
+  // Anillo especular del borde del menisco contra el vidrio
+  const meniscusRim = new THREE.Mesh(
+    new THREE.TorusGeometry(liqR - 0.01, 0.018, 8, 48),
+    makeEmissiveGlowMat(solColor, 0.55, { transparent: true, opacity: 0.5 }),
+  );
+  meniscusRim.rotation.x = Math.PI / 2;
+  meniscusRim.position.y = liquidTopY;
+  group.add(meniscusRim);
+
+  // Celula central (eritrocito biofisico o celula vegetal prismatica)
   const cellCenterY = beakerBaseY + liquidH * 0.5 + 0.05;
   const builtCell =
     params.cellType === 'vegetal'
@@ -604,14 +786,9 @@ export function renderOsmosisScene(group, state = {}) {
   group.add(builtCell.cellGroup);
 
   // Anillo visual de membrana semipermeable con poros selectivos
-  const membraneCueR = builtCell.boundaryRadius + 0.22;
-  const poreMat = makeGlossMat('#38bdf8', {
-    emissive: '#0ea5e9',
-    emissiveIntensity: 0.55,
-    transparent: true,
-    opacity: 0.72,
-  });
-  const poreGeo = new THREE.BoxGeometry(0.14, 0.032, 0.032);
+  const membraneCueR = builtCell.boundaryRadius + 0.24;
+  const poreMat = makeEmissiveGlowMat(0x38bdf8, 0.85, { transparent: true, opacity: 0.72 });
+  const poreGeo = new THREE.BoxGeometry(0.14, 0.028, 0.028);
   const poreCount = 24;
   for (let i = 0; i < poreCount; i++) {
     const a = (i / poreCount) * Math.PI * 2;
@@ -625,18 +802,31 @@ export function renderOsmosisScene(group, state = {}) {
     group.add(dash);
   }
 
-  // 28 esferas de agua cian animables
+  // 28 moleculas de agua reales como triadas H-O-H (104.5 grados) animables
   const rand = seededRandom(313 + Math.round(params.extConcentrationM * 100));
-  const waterGeo = new THREE.SphereGeometry(0.072, 10, 10);
-  const waterMat = makeGlossMat('#22d3ee', {
-    emissive: '#06b6d4',
-    emissiveIntensity: 0.55,
-    roughness: 0.14,
+  const oxygenGeo = new THREE.SphereGeometry(0.062, 12, 12);
+  const hydrogenGeo = new THREE.SphereGeometry(0.04, 10, 10);
+  const hohBondGeo = new THREE.CylinderGeometry(0.015, 0.015, 0.072, 8);
+  const oxygenMat = makeOrganicCellMat(0x06b6d4, {
+    sheen: 0.65,
+    clearcoat: 0.85,
+    emissive: 0x0891b2,
+    emissiveIntensity: 0.36,
+    roughness: 0.16,
   });
+  const hydrogenMat = makeOrganicCellMat(0xf8fafc, {
+    sheen: 0.4,
+    clearcoat: 0.8,
+    emissive: 0xe2e8f0,
+    emissiveIntensity: 0.18,
+    roughness: 0.18,
+  });
+  const hohBondMat = makeBrushedMetalMat(0xcbd5e1, { metalness: 0.3, roughness: 0.25 });
+
   const waterParticles = [];
   const waterCount = 28;
   const innerR = 0.28;
-  const outerR = beakerR - 0.22;
+  const outerR = beakerR - 0.24;
 
   for (let i = 0; i < waterCount; i++) {
     const theta = rand() * Math.PI * 2;
@@ -647,15 +837,23 @@ export function renderOsmosisScene(group, state = {}) {
       Math.sin(theta) * Math.cos(phi),
     ).normalize();
     const radius = lerp(innerR, outerR, rand());
-    const mesh = new THREE.Mesh(waterGeo, waterMat);
-    mesh.position.set(
+    const triad = buildWaterTriadMesh(
+      oxygenGeo,
+      hydrogenGeo,
+      hohBondGeo,
+      oxygenMat,
+      hydrogenMat,
+      hohBondMat,
+    );
+    triad.position.set(
       dir.x * radius,
-      clamp(cellCenterY + dir.y * radius * 0.85, beakerBaseY + 0.25, liquidTopY - 0.18),
+      clamp(cellCenterY + dir.y * radius * 0.85, beakerBaseY + 0.25, liquidTopY - 0.22),
       dir.z * radius,
     );
-    group.add(mesh);
+    triad.rotation.set(rand() * Math.PI, rand() * Math.PI * 2, rand() * Math.PI);
+    group.add(triad);
     waterParticles.push({
-      mesh,
+      mesh: triad,
       dir,
       radius,
       baseRadius: radius,
@@ -666,20 +864,22 @@ export function renderOsmosisScene(group, state = {}) {
 
   // Iones de soluto ambar (permanecen en el medio externo sin cruzar la membrana)
   const soluteCount = clamp(Math.round(6 + params.extConcentrationM * 30), 6, 24);
-  const soluteGeo = new THREE.SphereGeometry(0.095, 12, 12);
-  const soluteMat = makeGlossMat('#f59e0b', {
-    emissive: '#d97706',
-    emissiveIntensity: 0.45,
-    roughness: 0.24,
+  const soluteGeo = new THREE.SphereGeometry(0.095, 14, 14);
+  const soluteMat = makeOrganicCellMat(0xf59e0b, {
+    sheen: 0.6,
+    clearcoat: 0.82,
+    emissive: 0xd97706,
+    emissiveIntensity: 0.34,
+    roughness: 0.22,
   });
   const soluteParticles = [];
   const soluteMinR = membraneCueR + 0.16;
-  const soluteMaxR = beakerR - 0.24;
+  const soluteMaxR = beakerR - 0.26;
 
   for (let i = 0; i < soluteCount; i++) {
     const angle = rand() * Math.PI * 2;
     const rad = lerp(soluteMinR, Math.max(soluteMinR + 0.12, soluteMaxR), rand());
-    const y = lerp(beakerBaseY + 0.3, liquidTopY - 0.25, rand());
+    const y = lerp(beakerBaseY + 0.3, liquidTopY - 0.26, rand());
     const mesh = new THREE.Mesh(soluteGeo, soluteMat);
     mesh.position.set(Math.cos(angle) * rad, y, Math.sin(angle) * rad);
     group.add(mesh);
@@ -710,6 +910,8 @@ export function renderOsmosisScene(group, state = {}) {
     group.add(label);
   }
 
+  enableGroupShadows(group);
+
   group.userData.osmosisSim = {
     osm,
     cellGroup: builtCell.cellGroup,
@@ -729,7 +931,7 @@ export function renderOsmosisScene(group, state = {}) {
 }
 
 /**
- * Anima por frame las 28 moleculas de agua cian (entrando, saliendo o en equilibrio),
+ * Anima por frame las 28 triadas H-O-H (entrando, saliendo o en equilibrio),
  * los iones de soluto ambar en el exterior y el pulso celular.
  */
 export function updateOsmosisParticles(group, dt = 0.016, state = null) {
@@ -743,7 +945,7 @@ export function updateOsmosisParticles(group, dt = 0.016, state = null) {
   const dirMode = osm.waterFlowDirection; // 'ENTRANDO' | 'SALIENDO' | 'EQUILIBRIO'
   const fluxMag = clamp(Math.abs(osm.deltaPiAtm) / 5.0, 0.45, 1.85);
 
-  // Actualizar las 28 esferas de agua
+  // Actualizar las 28 triadas H-O-H
   for (const p of sim.waterParticles) {
     if (dirMode === 'ENTRANDO') {
       p.radius -= p.speed * fluxMag * safeDt;
@@ -771,10 +973,12 @@ export function updateOsmosisParticles(group, dt = 0.016, state = null) {
     const rz = p.dir.x * sinS + p.dir.z * cosS;
     const yPos = clamp(
       sim.cellCenterY + p.dir.y * p.radius * 0.85,
-      sim.beakerBaseY + 0.22,
-      sim.liquidTopY - 0.16,
+      sim.beakerBaseY + 0.24,
+      sim.liquidTopY - 0.2,
     );
     p.mesh.position.set(rx * p.radius, yPos, rz * p.radius);
+    p.mesh.rotation.y += safeDt * 0.65;
+    p.mesh.rotation.x += safeDt * 0.32;
   }
 
   // Actualizar iones de soluto ambar (flujo browniano en la solucion externa)
@@ -783,12 +987,12 @@ export function updateOsmosisParticles(group, dt = 0.016, state = null) {
     const yOff = Math.sin(sim.elapsed * 1.4 + s.bobPhase) * 0.12;
     s.mesh.position.set(
       Math.cos(s.angle) * s.rad,
-      clamp(s.baseY + yOff, sim.beakerBaseY + 0.24, sim.liquidTopY - 0.2),
+      clamp(s.baseY + yOff, sim.beakerBaseY + 0.24, sim.liquidTopY - 0.22),
       Math.sin(s.angle) * s.rad,
     );
   }
 
-  // Particulas de ruptura en hemolisis
+  // Particulas de hemoglobina en hemolisis
   for (const b of sim.burstParticles) {
     b.phase = (b.phase + b.speed * safeDt) % 1;
     const dist = lerp(b.minR, b.maxR, b.phase);
@@ -934,39 +1138,41 @@ function buildMoleculeCluster(species) {
     }
   }
 
-  // Limitar geometria visual en moleculas grandes (como C6H12O6) manteniendo silueta rica
   const maxVisualAtoms = Math.min(atomEntries.length, 10);
-  const primaryMat = makeGlossMat(species.colorHex, {
-    emissive: species.colorHex,
-    emissiveIntensity: 0.24,
-    roughness: 0.22,
-  });
+  const bondMat = makeBrushedMetalMat(0xe2e8f0, { metalness: 0.42, roughness: 0.24 });
+
+  const makeAtomMat = (hex) =>
+    makeOrganicCellMat(hex, {
+      sheen: 0.62,
+      clearcoat: 0.82,
+      roughness: 0.22,
+      emissiveIntensity: 0.12,
+    });
 
   if (maxVisualAtoms <= 2) {
     const elA = atomEntries[0] ?? 'H';
     const elB = atomEntries[1] ?? elA;
     const specA = ATOM_PALETTE[elA] ?? { hex: species.colorHex, r: 0.11 };
     const specB = ATOM_PALETTE[elB] ?? { hex: species.colorHex, r: 0.11 };
-    const mA = new THREE.Mesh(
-      new THREE.SphereGeometry(specA.r, 12, 12),
-      makeGlossMat(specA.hex, { emissiveIntensity: 0.18 }),
-    );
-    mA.position.x = -0.09;
-    const mB = new THREE.Mesh(
-      new THREE.SphereGeometry(specB.r, 12, 12),
-      makeGlossMat(specB.hex, { emissiveIntensity: 0.18 }),
-    );
-    mB.position.x = 0.09;
+    const pA = new THREE.Vector3(-0.11, 0, 0);
+    const pB = new THREE.Vector3(0.11, 0, 0);
+    const mA = new THREE.Mesh(new THREE.SphereGeometry(specA.r, 14, 14), makeAtomMat(specA.hex));
+    mA.position.copy(pA);
+    const mB = new THREE.Mesh(new THREE.SphereGeometry(specB.r, 14, 14), makeAtomMat(specB.hex));
+    mB.position.copy(pB);
+    const bond = makeCylinderBetween(pA, pB, 0.032, 0.032, bondMat, 8);
     molGroup.add(mA, mB);
+    if (bond) molGroup.add(bond);
     return molGroup;
   }
 
-  // Nucleo central + satelites en anillo 3D
+  // Nucleo central + satelites en geometria 3D con enlaces covalentes reales
   const centerEl = atomEntries[0];
   const centerSpec = ATOM_PALETTE[centerEl] ?? { hex: species.colorHex, r: 0.13 };
+  const centerPos = new THREE.Vector3(0, 0, 0);
   const core = new THREE.Mesh(
-    new THREE.SphereGeometry(centerSpec.r * 1.05, 12, 12),
-    atomEntries.length > 6 ? primaryMat : makeGlossMat(centerSpec.hex, { emissiveIntensity: 0.2 }),
+    new THREE.SphereGeometry(centerSpec.r * 1.05, 14, 14),
+    makeAtomMat(atomEntries.length > 6 ? species.colorHex : centerSpec.hex),
   );
   molGroup.add(core);
 
@@ -974,14 +1180,39 @@ function buildMoleculeCluster(species) {
   for (let i = 0; i < satCount; i++) {
     const el = atomEntries[i + 1];
     const spec = ATOM_PALETTE[el] ?? { hex: species.colorHex, r: 0.09 };
-    const a = (i / satCount) * Math.PI * 2;
-    const elev = (i % 2 === 0 ? 1 : -1) * 0.055;
+    let satPos;
+    if (satCount === 2) {
+      // Geometria angular (ej. H2O a 104.5 grados) o lineal
+      const halfA = (104.5 * Math.PI) / 360;
+      const sign = i === 0 ? -1 : 1;
+      satPos = new THREE.Vector3(sign * Math.sin(halfA) * 0.17, -Math.cos(halfA) * 0.17, 0);
+    } else if (satCount === 3) {
+      // Piramidal trigonal (ej. NH3)
+      const a = (i / 3) * Math.PI * 2;
+      satPos = new THREE.Vector3(Math.cos(a) * 0.16, -0.075, Math.sin(a) * 0.16);
+    } else if (satCount === 4) {
+      // Tetraedrica (ej. CH4)
+      const dirs = [
+        [1, 1, 1],
+        [-1, -1, 1],
+        [-1, 1, -1],
+        [1, -1, -1],
+      ];
+      satPos = new THREE.Vector3(...dirs[i]).normalize().multiplyScalar(0.18);
+    } else {
+      const a = (i / satCount) * Math.PI * 2;
+      const elev = (i % 2 === 0 ? 1 : -1) * 0.07;
+      satPos = new THREE.Vector3(Math.cos(a) * 0.18, elev, Math.sin(a) * 0.18);
+    }
+
     const sat = new THREE.Mesh(
-      new THREE.SphereGeometry(spec.r * 0.86, 10, 10),
-      makeGlossMat(spec.hex, { emissiveIntensity: 0.16 }),
+      new THREE.SphereGeometry(spec.r * 0.88, 12, 12),
+      makeAtomMat(spec.hex),
     );
-    sat.position.set(Math.cos(a) * 0.15, elev, Math.sin(a) * 0.15);
+    sat.position.copy(satPos);
+    const bond = makeCylinderBetween(centerPos, satPos, 0.025, 0.025, bondMat, 8);
     molGroup.add(sat);
+    if (bond) molGroup.add(bond);
   }
   return molGroup;
 }
@@ -995,11 +1226,11 @@ function populatePedestalMolecules(parent, species, moles, centerX, baseY, cente
     const mol = buildMoleculeCluster(species);
     const layer = Math.floor(i / 4);
     const idxInLayer = i % 4;
-    const ringR = visualCount === 1 ? 0 : layer === 0 ? 0.34 : 0.24;
+    const ringR = visualCount === 1 ? 0 : layer === 0 ? 0.31 : 0.22;
     const angle = (idxInLayer / 4) * Math.PI * 2 + layer * 0.65;
     mol.position.set(
       centerX + Math.cos(angle) * ringR,
-      baseY + 0.28 + layer * 0.36,
+      baseY + 0.26 + layer * 0.34,
       centerZ + Math.sin(angle) * ringR,
     );
     mol.rotation.set(rand() * 0.8, rand() * Math.PI, rand() * 0.5);
@@ -1009,9 +1240,10 @@ function populatePedestalMolecules(parent, species, moles, centerX, baseY, cente
 }
 
 /**
- * Renderiza el banco de reaccion de Lavoisier (2E): zona izquierda de reactivos
- * con halo esmeralda/cian sobre el reactivo limitante, flecha central iluminada,
- * y zona derecha con productos formados + pedestal ambar para el reactivo en exceso.
+ * Renderiza la Balanza Analitica Dual de Precision de Lavoisier (2E):
+ * chasis y vigas en acero cepillado, platillos de cristal borosilicato para Reactivos vs Productos + Exceso,
+ * puente central luminoso de conservacion de masa, moleculas CPK con enlaces covalentes reales,
+ * anillo holografico biselado esmeralda/cian sobre el reactivo limitante y capsulas de vidrio para productos y exceso.
  */
 export function renderStoichiometryScene(group, state = {}) {
   clearGroup(group);
@@ -1024,93 +1256,131 @@ export function renderStoichiometryScene(group, state = {}) {
     reaction.products.map((p) => p.trueCoeff),
   );
 
-  const benchY = -1.55;
+  const benchY = -1.58;
+  const steelDarkMat = makeBrushedMetalMat(0x1e293b, { roughness: 0.28, metalness: 0.84 });
+  const steelChromeMat = makeBrushedMetalMat(0xcbd5e1, { roughness: 0.18, metalness: 0.92 });
+  const steelMidMat = makeBrushedMetalMat(0x475569, { roughness: 0.26, metalness: 0.86 });
+  const glassPanMat = makeBorosilicateGlassMat(0xdbeafe, { opacity: 0.9, thickness: 0.28 });
 
-  // Banco principal de Lavoisier
-  const bench = new THREE.Mesh(
-    new THREE.BoxGeometry(7.6, 0.24, 3.6),
-    makeMetalMat('#1e293b', 0.36, 0.68),
-  );
+  // Base analitica de acero cepillado con patas niveladoras
+  const bench = new THREE.Mesh(new THREE.BoxGeometry(7.8, 0.22, 3.7), steelDarkMat);
   bench.position.set(0, benchY, 0);
   group.add(bench);
 
-  // Barra inferior de conservacion de masa (Lavoisier)
+  const trimFront = new THREE.Mesh(new THREE.BoxGeometry(7.84, 0.05, 0.06), steelChromeMat);
+  trimFront.position.set(0, benchY + 0.1, 1.85);
+  const trimBack = new THREE.Mesh(new THREE.BoxGeometry(7.84, 0.05, 0.06), steelChromeMat);
+  trimBack.position.set(0, benchY + 0.1, -1.85);
+  group.add(trimFront, trimBack);
+
+  for (const fx of [-3.55, 3.55]) {
+    for (const fz of [-1.55, 1.55]) {
+      const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.1, 16), steelMidMat);
+      foot.position.set(fx, benchY - 0.15, fz);
+      group.add(foot);
+    }
+  }
+
+  // Columna central del fulcro y viga horizontal equilibrada de la balanza analitica
+  const fulcrumBase = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.48, 0.24, 28), steelMidMat);
+  fulcrumBase.position.set(0, benchY + 0.22, 0);
+  const fulcrumPillar = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 0.72, 24), steelChromeMat);
+  fulcrumPillar.position.set(0, benchY + 0.52, 0);
+  const balanceBeam = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.09, 0.24), steelChromeMat);
+  balanceBeam.position.set(0, benchY + 0.28, 0);
+  group.add(fulcrumBase, fulcrumPillar, balanceBeam);
+
+  // Barra frontal luminosa de conservacion de masa (Lavoisier)
   const lavBar = new THREE.Mesh(
-    new THREE.BoxGeometry(7.1, 0.06, 0.08),
-    makeGlossMat(result.massConserved ? '#10b981' : '#f59e0b', {
-      emissive: result.massConserved ? '#10b981' : '#f59e0b',
-      emissiveIntensity: 0.72,
-    }),
+    new THREE.BoxGeometry(7.2, 0.055, 0.07),
+    makeEmissiveGlowMat(result.massConserved ? 0x10b981 : 0xf59e0b, 1.35),
   );
-  lavBar.position.set(0, benchY + 0.02, 1.82);
+  lavBar.position.set(0, benchY + 0.01, 1.86);
   group.add(lavBar);
 
-  // Plataforma izquierda (Reactivos) y plataforma derecha (Despues de la reaccion)
-  const leftZone = new THREE.Mesh(
-    new THREE.BoxGeometry(2.75, 0.14, 3.05),
-    makeMetalMat('#0f172a', 0.32, 0.6),
+  // Platillos duales de cristal borosilicato sobre soportes de acero (Reactivos vs Productos + Exceso)
+  const panY = benchY + 0.34;
+  for (const px of [-2.15, 2.15]) {
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 0.22, 20), steelChromeMat);
+    stem.position.set(px, benchY + 0.22, 0);
+    const panRim = new THREE.Mesh(new THREE.BoxGeometry(2.84, 0.06, 3.14), steelMidMat);
+    panRim.position.set(px, panY - 0.04, 0);
+    const glassPan = new THREE.Mesh(new THREE.BoxGeometry(2.74, 0.09, 3.04), glassPanMat);
+    glassPan.position.set(px, panY + 0.01, 0);
+    group.add(stem, panRim, glassPan);
+  }
+
+  // Puente central luminoso de conservacion de masa (totalMassBeforeG = totalMassAfterG)
+  const bridgeGroup = new THREE.Group();
+  bridgeGroup.position.set(0, panY + 0.72, 0);
+  const bridgeGlowMat = makeEmissiveGlowMat(0x22d3ee, 1.45);
+  const bridgeCore = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 1.18, 18), bridgeGlowMat);
+  bridgeCore.rotation.z = -Math.PI / 2;
+  bridgeCore.position.x = -0.1;
+  const bridgeHead = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.44, 18), bridgeGlowMat);
+  bridgeHead.rotation.z = -Math.PI / 2;
+  bridgeHead.position.x = 0.56;
+  bridgeGroup.add(bridgeCore, bridgeHead);
+
+  // Envoltura de vidrio del puente + anillos de flujo de conservacion de masa
+  const bridgeTube = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.16, 0.16, 1.0, 20, 1, true),
+    makeBorosilicateGlassMat(0xe0f2fe, { opacity: 0.85, thickness: 0.2 }),
   );
-  leftZone.position.set(-2.15, benchY + 0.19, 0);
-  group.add(leftZone);
+  bridgeTube.rotation.z = Math.PI / 2;
+  bridgeTube.position.x = -0.06;
+  bridgeGroup.add(bridgeTube);
 
-  const rightZone = new THREE.Mesh(
-    new THREE.BoxGeometry(2.75, 0.14, 3.05),
-    makeMetalMat('#0f172a', 0.32, 0.6),
-  );
-  rightZone.position.set(2.15, benchY + 0.19, 0);
-  group.add(rightZone);
-
-  // Flecha central luminosa de reaccion
-  const arrowGroup = new THREE.Group();
-  arrowGroup.position.set(0, benchY + 0.85, 0);
-  const arrowMat = makeGlossMat('#38bdf8', {
-    emissive: '#06b6d4',
-    emissiveIntensity: 0.75,
-    roughness: 0.18,
-  });
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.05, 16), arrowMat);
-  shaft.rotation.z = -Math.PI / 2;
-  shaft.position.x = -0.15;
-  const head = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.48, 16), arrowMat);
-  head.rotation.z = -Math.PI / 2;
-  head.position.x = 0.56;
-  arrowGroup.add(shaft, head);
-
-  for (const rx of [-0.35, 0.05]) {
+  for (const rx of [-0.42, -0.06, 0.26]) {
     const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(0.22, 0.022, 8, 24),
-      makeGlossMat('#22d3ee', { emissive: '#06b6d4', emissiveIntensity: 0.85 }),
+      new THREE.TorusGeometry(0.21, 0.02, 10, 28),
+      makeEmissiveGlowMat(result.massConserved ? 0x10b981 : 0xf59e0b, 1.3),
     );
     ring.rotation.y = Math.PI / 2;
     ring.position.x = rx;
-    arrowGroup.add(ring);
+    bridgeGroup.add(ring);
   }
-  group.add(arrowGroup);
+  group.add(bridgeGroup);
 
-  const pedTopY = benchY + 0.32;
+  const pedTopY = panY + 0.08;
 
-  // Pedestales de reactivos (plataforma izquierda)
+  // Pedestales de reactivos (platillo izquierdo)
   reaction.reactants.forEach((sp, idx) => {
     const zPos = reaction.reactants.length === 1 ? 0 : idx === 0 ? -0.78 : 0.78;
     const isLimiting = result.limitingFormulas.includes(sp.formula);
     const moles = params.reactantMoles[idx];
 
     const ped = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.66, 0.72, 0.14, 28),
-      makeMetalMat(isLimiting ? '#064e3b' : '#334155', 0.3, 0.72),
+      new THREE.CylinderGeometry(0.64, 0.7, 0.12, 32),
+      makeBrushedMetalMat(isLimiting ? 0x065f46 : 0x334155, { roughness: 0.24, metalness: 0.84 }),
     );
     ped.position.set(-2.15, pedTopY, zPos);
     group.add(ped);
 
     if (isLimiting) {
-      // Halo esmeralda/cian destacando al reactivo limitante
-      const halo = new THREE.Mesh(
-        new THREE.TorusGeometry(0.75, 0.048, 10, 36),
-        makeGlossMat('#10b981', { emissive: '#06b6d4', emissiveIntensity: 0.92 }),
+      // Anillo holografico biselado esmeralda/cian coronando al reactivo limitante
+      const baseHalo = new THREE.Mesh(
+        new THREE.TorusGeometry(0.74, 0.044, 12, 40),
+        makeEmissiveGlowMat(0x10b981, 1.55),
       );
-      halo.rotation.x = Math.PI / 2;
-      halo.position.set(-2.15, pedTopY + 0.06, zPos);
-      group.add(halo);
+      baseHalo.rotation.x = Math.PI / 2;
+      baseHalo.position.set(-2.15, pedTopY + 0.06, zPos);
+      group.add(baseHalo);
+
+      const crownRing = new THREE.Mesh(
+        new THREE.TorusGeometry(0.68, 0.026, 8, 8),
+        makeEmissiveGlowMat(0x22d3ee, 1.4),
+      );
+      crownRing.rotation.x = Math.PI / 2;
+      crownRing.position.set(-2.15, pedTopY + 1.18, zPos);
+      group.add(crownRing);
+
+      const holoVeil = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.68, 0.72, 1.12, 24, 1, true),
+        makeEmissiveGlowMat(0x10b981, 0.5, { transparent: true, opacity: 0.12, side: THREE.DoubleSide }),
+      );
+      holoVeil.position.set(-2.15, pedTopY + 0.62, zPos);
+      group.add(holoVeil);
     }
 
     populatePedestalMolecules(group, sp, moles, -2.15, pedTopY + 0.08, zPos, idx + 1);
@@ -1124,39 +1394,49 @@ export function renderStoichiometryScene(group, state = {}) {
       },
     );
     if (lbl) {
-      lbl.position.set(-2.15, pedTopY + 1.48, zPos);
+      lbl.position.set(-2.15, pedTopY + 1.52, zPos);
       group.add(lbl);
     }
   });
 
-  // Pedestales de productos formados (plataforma derecha, mitad trasera/central)
+  // Pedestales de productos formados en vasos/capsulas de vidrio de laboratorio (platillo derecho)
   const hasExcess = result.excessReactants.length > 0;
+  const prodCapsuleMat = makeBorosilicateGlassMat(0xdbeafe, { opacity: 0.88, thickness: 0.26 });
+
   reaction.products.forEach((sp, idx) => {
     const prodInfo = result.productsFormed[idx];
     const xPos = reaction.products.length > 1 ? (idx === 0 ? 1.55 : 2.75) : 2.15;
     const zPos = hasExcess ? -0.68 : 0;
 
     const ped = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.58, 0.64, 0.14, 28),
-      makeMetalMat('#0f3d4c', 0.28, 0.72),
+      new THREE.CylinderGeometry(0.58, 0.64, 0.12, 32),
+      makeBrushedMetalMat(0x0f3d4c, { roughness: 0.24, metalness: 0.84 }),
     );
     ped.position.set(xPos, pedTopY, zPos);
     group.add(ped);
 
     const prodRing = new THREE.Mesh(
-      new THREE.TorusGeometry(0.62, 0.032, 8, 32),
-      makeGlossMat('#38bdf8', { emissive: '#0284c7', emissiveIntensity: 0.65 }),
+      new THREE.TorusGeometry(0.62, 0.028, 10, 36),
+      makeEmissiveGlowMat(0x38bdf8, 1.15),
     );
     prodRing.rotation.x = Math.PI / 2;
-    prodRing.position.set(xPos, pedTopY + 0.07, zPos);
+    prodRing.position.set(xPos, pedTopY + 0.06, zPos);
     group.add(prodRing);
+
+    // Vaso de vidrio de laboratorio encerrando los productos formados
+    const prodBeaker = new THREE.Mesh(
+      createLabBeakerGeometry(0.56, 1.24, 36),
+      prodCapsuleMat,
+    );
+    prodBeaker.position.set(xPos, pedTopY + 0.05, zPos);
+    group.add(prodBeaker);
 
     populatePedestalMolecules(
       group,
       sp,
       prodInfo.molesFormed,
       xPos,
-      pedTopY + 0.08,
+      pedTopY + 0.1,
       zPos,
       20 + idx,
     );
@@ -1167,12 +1447,12 @@ export function renderStoichiometryScene(group, state = {}) {
       heightWorld: 0.27,
     });
     if (lbl) {
-      lbl.position.set(xPos, pedTopY + 1.48, zPos);
+      lbl.position.set(xPos, pedTopY + 1.54, zPos);
       group.add(lbl);
     }
   });
 
-  // Pedestal ambar para el reactivo en exceso sobrante (plataforma derecha, frente)
+  // Pedestal ambar con capsula/vaso de vidrio para el reactivo en exceso sobrante
   if (hasExcess) {
     const excess = result.excessReactants[0];
     const excessSpecies = reaction.reactants.find((r) => r.formula === excess.formula) ?? reaction.reactants[0];
@@ -1180,26 +1460,33 @@ export function renderStoichiometryScene(group, state = {}) {
     const exZ = 0.84;
 
     const exPed = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.64, 0.7, 0.14, 28),
-      makeMetalMat('#78350f', 0.3, 0.74),
+      new THREE.CylinderGeometry(0.62, 0.68, 0.12, 32),
+      makeBrushedMetalMat(0x78350f, { roughness: 0.26, metalness: 0.82 }),
     );
     exPed.position.set(exX, pedTopY, exZ);
     group.add(exPed);
 
     const amberHalo = new THREE.Mesh(
-      new THREE.TorusGeometry(0.73, 0.048, 10, 36),
-      makeGlossMat('#f59e0b', { emissive: '#d97706', emissiveIntensity: 0.9 }),
+      new THREE.TorusGeometry(0.7, 0.042, 10, 36),
+      makeEmissiveGlowMat(0xf59e0b, 1.4),
     );
     amberHalo.rotation.x = Math.PI / 2;
-    amberHalo.position.set(exX, pedTopY + 0.07, exZ);
+    amberHalo.position.set(exX, pedTopY + 0.06, exZ);
     group.add(amberHalo);
+
+    const exBeaker = new THREE.Mesh(
+      createLabBeakerGeometry(0.58, 1.18, 36),
+      makeBorosilicateGlassMat(0xfef3c7, { opacity: 0.88, thickness: 0.26 }),
+    );
+    exBeaker.position.set(exX, pedTopY + 0.05, exZ);
+    group.add(exBeaker);
 
     populatePedestalMolecules(
       group,
       excessSpecies,
       excess.leftoverMoles,
       exX,
-      pedTopY + 0.08,
+      pedTopY + 0.1,
       exZ,
       50,
     );
@@ -1210,7 +1497,7 @@ export function renderStoichiometryScene(group, state = {}) {
       heightWorld: 0.27,
     });
     if (exLbl) {
-      exLbl.position.set(exX, pedTopY + 1.42, exZ);
+      exLbl.position.set(exX, pedTopY + 1.48, exZ);
       group.add(exLbl);
     }
   } else {
@@ -1235,9 +1522,11 @@ export function renderStoichiometryScene(group, state = {}) {
     },
   );
   if (eqLbl) {
-    eqLbl.position.set(0, 1.65, 0);
+    eqLbl.position.set(0, 1.72, 0);
     group.add(eqLbl);
   }
+
+  enableGroupShadows(group);
 
   group.userData.stoichiometryResult = result;
   return result;
@@ -1346,70 +1635,230 @@ function resolveCircuitInput(state = {}) {
   return { topology, voltageV, resistancesOhm, fuseLimitA, switchClosed };
 }
 
-function buildLightBulb3D(element, x, y, z) {
+const RESISTOR_BAND_COLORS = Object.freeze([
+  0x111827, // 0 negro
+  0x78350f, // 1 marron
+  0xdc2626, // 2 rojo
+  0xf97316, // 3 naranja
+  0xeab308, // 4 amarillo
+  0x16a34a, // 5 verde
+  0x2563eb, // 6 azul
+  0x9333ea, // 7 violeta
+  0x64748b, // 8 gris
+  0xf8fafc, // 9 blanco
+]);
+
+function getResistorBandColors(ohm) {
+  const val = clamp(Math.round(ohm * 10) / 10, 1, 990);
+  if (val < 10) {
+    const d1 = clamp(Math.floor(val), 0, 9);
+    const d2 = clamp(Math.round((val - d1) * 10) % 10, 0, 9);
+    return [RESISTOR_BAND_COLORS[d1], RESISTOR_BAND_COLORS[d2], 0xd97706, 0xeab308];
+  }
+  let mantissa = val;
+  let exp = 0;
+  while (mantissa >= 100 && exp < 4) {
+    mantissa /= 10;
+    exp += 1;
+  }
+  const rounded = Math.round(mantissa);
+  const d1 = clamp(Math.floor(rounded / 10), 0, 9);
+  const d2 = clamp(rounded % 10, 0, 9);
+  return [
+    RESISTOR_BAND_COLORS[d1],
+    RESISTOR_BAND_COLORS[d2],
+    RESISTOR_BAND_COLORS[clamp(exp, 0, 9)],
+    0xeab308, // tolerancia oro +-5%
+  ];
+}
+
+function buildAxialResistor3D(resistanceOhm, x, y, z, rotateY = 0) {
+  const resGroup = new THREE.Group();
+  resGroup.position.set(x, y, z);
+  resGroup.rotation.y = rotateY;
+
+  const ceramicMat = new THREE.MeshPhysicalMaterial({
+    color: 0xd6c7a9,
+    roughness: 0.34,
+    metalness: 0.04,
+    clearcoat: 0.42,
+    clearcoatRoughness: 0.25,
+  });
+  const leadMat = makeBrushedMetalMat(0xcbd5e1, { roughness: 0.2, metalness: 0.92 });
+
+  // Cuerpo ceramico axial (cilindro central + hombros redondeados)
+  const core = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.082, 0.42, 18), ceramicMat);
+  core.rotation.z = Math.PI / 2;
+  resGroup.add(core);
+  for (const sx of [-0.18, 0.18]) {
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.092, 14, 12), ceramicMat);
+    cap.position.x = sx;
+    cap.scale.set(0.85, 1, 1);
+    resGroup.add(cap);
+  }
+
+  // Terminales axiales de cobre estanado
+  const leads = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.78, 10), leadMat);
+  leads.rotation.z = Math.PI / 2;
+  resGroup.add(leads);
+
+  // 4 bandas de colores reales EIA segun resistanceOhm
+  const bands = getResistorBandColors(resistanceOhm);
+  const bandXs = [-0.12, -0.04, 0.04, 0.13];
+  bands.forEach((hex, idx) => {
+    const bandMat = new THREE.MeshStandardMaterial({
+      color: hex,
+      roughness: idx === 3 ? 0.25 : 0.4,
+      metalness: idx === 3 ? 0.85 : 0.1,
+    });
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.036, 18), bandMat);
+    band.rotation.z = Math.PI / 2;
+    band.position.x = bandXs[idx];
+    resGroup.add(band);
+  });
+
+  return resGroup;
+}
+
+function createEdisonBulbGeometry() {
+  const pts = [
+    new THREE.Vector2(0.16, 0.36),
+    new THREE.Vector2(0.18, 0.45),
+    new THREE.Vector2(0.27, 0.58),
+    new THREE.Vector2(0.35, 0.74),
+    new THREE.Vector2(0.34, 0.9),
+    new THREE.Vector2(0.25, 1.04),
+    new THREE.Vector2(0.12, 1.12),
+    new THREE.Vector2(0.0, 1.14),
+  ];
+  const geo = new THREE.LatheGeometry(pts, 32);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createTungstenFilamentGeometry() {
+  const pts = [];
+  const steps = 64;
+  for (let i = 0; i <= steps; i++) {
+    const u = i / steps;
+    const archAngle = Math.PI * (0.12 + 0.76 * u);
+    const baseX = -Math.cos(archAngle) * 0.13;
+    const baseY = 0.58 + Math.sin(archAngle) * 0.24;
+    const coilPhase = u * 11 * Math.PI * 2;
+    const coilR = 0.018 * Math.sin(u * Math.PI);
+    pts.push(
+      new THREE.Vector3(
+        baseX + Math.cos(coilPhase) * coilR * 0.6,
+        baseY + Math.sin(coilPhase) * coilR,
+        Math.cos(coilPhase) * coilR,
+      ),
+    );
+  }
+  const curve = new THREE.CatmullRomCurve3(pts);
+  return new THREE.TubeGeometry(curve, 72, 0.011, 8, false);
+}
+
+function buildLightBulb3D(element, x, y, z, { addWarmLight = false, resistorOffset = null, resistorRotY = 0 } = {}) {
   const bulbGroup = new THREE.Group();
   bulbGroup.position.set(x, y, z);
 
   const br = clamp(element.brightnessRatio, 0, 1);
-  const glowColor = new THREE.Color('#f59e0b').lerp(new THREE.Color('#fef08a'), br);
+  const glowColor = new THREE.Color(0xf59e0b).lerp(new THREE.Color(0xfef08a), br);
 
-  // Base ceramica y casquillo de laton
+  // Base de porcelana negra y casquillo roscado de laton E27
   const ceramic = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.32, 0.36, 0.16, 20),
-    makeMetalMat('#334155', 0.45, 0.45),
+    new THREE.CylinderGeometry(0.32, 0.36, 0.14, 24),
+    makeBrushedMetalMat(0x1e293b, { roughness: 0.38, metalness: 0.35 }),
   );
-  ceramic.position.y = 0.08;
+  ceramic.position.y = 0.07;
   bulbGroup.add(ceramic);
 
-  const socket = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.22, 0.24, 0.22, 20),
-    makeMetalMat('#d97706', 0.28, 0.85),
-  );
-  socket.position.y = 0.27;
-  bulbGroup.add(socket);
+  const brassE27Mat = makeBrushedMetalMat(0xd97706, { roughness: 0.2, metalness: 0.9 });
+  const socketCore = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 0.24, 24), brassE27Mat);
+  socketCore.position.y = 0.25;
+  bulbGroup.add(socketCore);
 
-  // Filamento interior brillante escalado con brightnessRatio
-  const filamentMat = makeGlossMat(glowColor, {
-    emissive: glowColor,
-    emissiveIntensity: br > 0.005 ? 0.35 + br * 2.4 : 0.04,
-    roughness: 0.2,
-  });
-  const filament = new THREE.Mesh(
-    new THREE.TorusGeometry(0.11, 0.024, 8, 20),
-    filamentMat,
-  );
-  filament.position.y = 0.66;
-  bulbGroup.add(filament);
-
-  // Postes conductores internos
-  const postMat = makeMetalMat('#94a3b8', 0.25, 0.85);
-  for (const sx of [-0.07, 0.07]) {
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.28, 8), postMat);
-    post.position.set(sx, 0.5, 0);
-    bulbGroup.add(post);
+  // Roscas helicoidales visuales del casquillo E27
+  for (let t = 0; t < 4; t++) {
+    const thread = new THREE.Mesh(new THREE.TorusGeometry(0.195, 0.018, 8, 24), brassE27Mat);
+    thread.rotation.x = Math.PI / 2;
+    thread.position.y = 0.17 + t * 0.052;
+    bulbGroup.add(thread);
   }
 
-  // Bulbo de vidrio
+  // Soportes internos de vidrio y alambres conductores de tungsteno
+  const glassStem = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.036, 0.068, 0.22, 12),
+    makeBorosilicateGlassMat(0xe2e8f0, { opacity: 0.85, thickness: 0.12 }),
+  );
+  glassStem.position.y = 0.45;
+  bulbGroup.add(glassStem);
+
+  const postMat = makeBrushedMetalMat(0xcbd5e1, { roughness: 0.22, metalness: 0.9 });
+  for (const sx of [-0.11, 0.11]) {
+    const post = makeCylinderBetween(
+      new THREE.Vector3(sx * 0.45, 0.38, 0),
+      new THREE.Vector3(sx, 0.65, 0),
+      0.011,
+      0.011,
+      postMat,
+      8,
+    );
+    if (post) bulbGroup.add(post);
+  }
+
+  // Filamento helicoidal de tungsteno con brillo proporcional a brightnessRatio
+  const filamentIntensity = br > 0.005 ? 0.45 + br * 2.6 : 0.04;
+  const filamentMat = makeEmissiveGlowMat(0xfef08a, filamentIntensity);
+  if (br <= 0.005) {
+    filamentMat.color.setHex(0x64748b);
+    filamentMat.emissive.setHex(0x1e293b);
+  }
+  const filament = new THREE.Mesh(createTungstenFilamentGeometry(), filamentMat);
+  bulbGroup.add(filament);
+
+  // Bulbo Edison de vidrio soplado borosilicato
   const glassBulb = new THREE.Mesh(
-    new THREE.SphereGeometry(0.34, 24, 20),
-    makeGlassMat('#e2e8f0', 0.26, {
-      emissive: glowColor,
-      emissiveIntensity: br * 0.65,
+    createEdisonBulbGeometry(),
+    makeBorosilicateGlassMat(0xf8fafc, {
+      opacity: 0.88,
+      thickness: 0.22,
+      roughness: 0.05,
     }),
   );
-  glassBulb.position.y = 0.72;
   bulbGroup.add(glassBulb);
 
-  // Halo exterior de brillo proporcional a brightnessRatio
-  const haloMat = new THREE.MeshBasicMaterial({
-    color: glowColor,
-    transparent: true,
-    opacity: br * 0.36,
-    depthWrite: false,
-  });
-  const outerGlow = new THREE.Mesh(new THREE.SphereGeometry(0.46 + br * 0.24, 18, 16), haloMat);
-  outerGlow.position.y = 0.72;
-  bulbGroup.add(outerGlow);
+  // Halo calido suave alrededor del filamento cuando esta encendido
+  if (br > 0.02) {
+    const haloMat = new THREE.MeshBasicMaterial({
+      color: glowColor,
+      transparent: true,
+      opacity: br * 0.26,
+      depthWrite: false,
+    });
+    const outerGlow = new THREE.Mesh(new THREE.SphereGeometry(0.46 + br * 0.2, 18, 16), haloMat);
+    outerGlow.position.y = 0.78;
+    bulbGroup.add(outerGlow);
+  }
+
+  // Pequena PointLight calida en el bombillo central encendido para iluminar cobre y tablero
+  if (addWarmLight && br > 0.04) {
+    const warmLight = new THREE.PointLight(0xffd27d, 0.8 + br * 2.4, 6.5, 1.8);
+    warmLight.position.set(0, 0.82, 0);
+    bulbGroup.add(warmLight);
+  }
+
+  // Resistor axial ceramico con bandas de colores reales montado en serie junto al bombillo
+  if (resistorOffset) {
+    const res = buildAxialResistor3D(
+      element.resistanceOhm,
+      resistorOffset[0],
+      resistorOffset[1],
+      resistorOffset[2],
+      resistorRotY,
+    );
+    bulbGroup.add(res);
+  }
 
   // Etiqueta R1 / R2 / R3
   const lbl = makeLabelSprite(`${element.label} (${element.resistanceOhm} ohm)`, {
@@ -1418,7 +1867,7 @@ function buildLightBulb3D(element, x, y, z) {
     heightWorld: 0.25,
   });
   if (lbl) {
-    lbl.position.set(0, 1.38, 0);
+    lbl.position.set(0, 1.46, 0);
     bulbGroup.add(lbl);
   }
 
@@ -1426,9 +1875,9 @@ function buildLightBulb3D(element, x, y, z) {
 }
 
 function buildWirePolyline(group, points, copperMat) {
-  const jointGeo = new THREE.SphereGeometry(0.052, 8, 8);
+  const jointGeo = new THREE.SphereGeometry(0.054, 10, 10);
   for (let i = 0; i < points.length - 1; i++) {
-    const seg = makeCylinderBetween(points[i], points[i + 1], 0.044, 0.044, copperMat, 10);
+    const seg = makeCylinderBetween(points[i], points[i + 1], 0.044, 0.044, copperMat, 12);
     if (seg) group.add(seg);
   }
   for (const pt of points) {
@@ -1465,10 +1914,11 @@ function samplePolyline(tracker, tNorm, outVec) {
 }
 
 /**
- * Renderiza el laboratorio de circuitos DC 3D (3E): protoboard con bateria DC,
- * interruptor movil, fusible de vidrio (intacto vs quemado), cableado dinamico de cobre
- * (serie, paralelo o mixto), 3 bombillos con brillo proporcional a brightnessRatio
- * y 24 electrones cian en group.userData.electrons.
+ * Renderiza el laboratorio de circuitos DC 3D (3E): tablero de madera oscura/obsidiana con marco
+ * de aluminio cepillado y bornes de laton dorado, fuente DC de banco con LED piloto,
+ * interruptor de cuchilla de cobre articulado, portafusibles de vidrio borosilicato,
+ * resistores axiales ceramicos con bandas de colores reales + bombillos Edison con filamento
+ * helicoidal de tungsteno y 24 electrones cian en group.userData.electrons.
  */
 export function renderCircuitsScene(group, state = {}) {
   clearGroup(group);
@@ -1476,59 +1926,107 @@ export function renderCircuitsScene(group, state = {}) {
   const circuit = computeCircuitState(params);
 
   const boardY = -1.25;
-  const wireY = boardY + 0.22;
+  const wireY = boardY + 0.23;
 
-  // Protoboard 3D
-  const board = new THREE.Mesh(
-    new THREE.BoxGeometry(7.8, 0.26, 4.8),
-    makeMetalMat('#0f172a', 0.44, 0.42),
-  );
+  const aluminumMat = makeBrushedMetalMat(0x94a3b8, { roughness: 0.24, metalness: 0.88 });
+  const brassMat = makeBrushedMetalMat(0xeab308, { roughness: 0.18, metalness: 0.92 });
+  const copperMat = makeBrushedMetalMat(0xd97706, { roughness: 0.2, metalness: 0.9 });
+
+  // Tablero de laboratorio electrico: chasis de madera oscura/obsidiana + marco de aluminio cepillado
+  const darkWoodMat = new THREE.MeshPhysicalMaterial({
+    color: 0x1b1512,
+    roughness: 0.38,
+    metalness: 0.06,
+    clearcoat: 0.48,
+    clearcoatRoughness: 0.24,
+  });
+  const board = new THREE.Mesh(new THREE.BoxGeometry(7.8, 0.24, 4.8), darkWoodMat);
   board.position.set(0, boardY, 0);
   group.add(board);
 
-  // Rieles visuales + (rojo) y - (azul)
-  const posRail = new THREE.Mesh(
-    new THREE.BoxGeometry(7.2, 0.02, 0.07),
-    new THREE.MeshBasicMaterial({ color: '#ef4444' }),
-  );
-  posRail.position.set(0, boardY + 0.14, 2.15);
-  const negRail = new THREE.Mesh(
-    new THREE.BoxGeometry(7.2, 0.02, 0.07),
-    new THREE.MeshBasicMaterial({ color: '#3b82f6' }),
-  );
-  negRail.position.set(0, boardY + 0.14, -2.15);
-  group.add(posRail, negRail);
+  // Marco perimetral de aluminio cepillado
+  const frameFront = new THREE.Mesh(new THREE.BoxGeometry(8.04, 0.28, 0.12), aluminumMat);
+  frameFront.position.set(0, boardY + 0.01, 2.42);
+  const frameBack = new THREE.Mesh(new THREE.BoxGeometry(8.04, 0.28, 0.12), aluminumMat);
+  frameBack.position.set(0, boardY + 0.01, -2.42);
+  const frameLeft = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.28, 4.96), aluminumMat);
+  frameLeft.position.set(-3.96, boardY + 0.01, 0);
+  const frameRight = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.28, 4.96), aluminumMat);
+  frameRight.position.set(3.96, boardY + 0.01, 0);
+  group.add(frameFront, frameBack, frameLeft, frameRight);
 
-  // Bateria DC 3D (lado izquierdo)
+  // Bornes de laton dorado en las 4 esquinas de anclaje del tablero
+  const postGeo = new THREE.CylinderGeometry(0.08, 0.095, 0.18, 16);
+  for (const [bx, bz] of [[-3.55, 2.05], [3.55, 2.05], [-3.55, -2.05], [3.55, -2.05]]) {
+    const terminal = new THREE.Mesh(postGeo, brassMat);
+    terminal.position.set(bx, boardY + 0.18, bz);
+    group.add(terminal);
+  }
+
+  // Rieles visuales + (rojo) y - (azul) empotrados
+  const posRail = new THREE.Mesh(
+    new THREE.BoxGeometry(6.8, 0.018, 0.06),
+    makeEmissiveGlowMat(0xef4444, 0.45),
+  );
+  posRail.position.set(0, boardY + 0.13, 2.15);
+  const negRail = new THREE.Mesh(
+    new THREE.BoxGeometry(6.8, 0.018, 0.06),
+    makeEmissiveGlowMat(0x3b82f6, 0.45),
+  );
+  negRail.position.set(0, boardY + 0.13, -2.15);
+  group.add(negRail, posRail);
+
+  // Fuente DC de banco / Bateria industrial 3D (lado izquierdo)
   const batX = -3.05;
   const batGroup = new THREE.Group();
-  batGroup.position.set(batX, boardY + 0.13, 0);
+  batGroup.position.set(batX, boardY + 0.12, 0);
+
   const batBody = new THREE.Mesh(
-    new THREE.BoxGeometry(0.92, 1.25, 1.55),
-    makeMetalMat('#1e293b', 0.34, 0.65),
+    new THREE.BoxGeometry(0.98, 1.24, 1.58),
+    makeBrushedMetalMat(0x1e293b, { roughness: 0.3, metalness: 0.82 }),
   );
   batBody.position.y = 0.62;
   batGroup.add(batBody);
 
-  const voltFrac = clamp(params.voltageV / 24, 0.08, 1);
-  const batAccent = new THREE.Mesh(
-    new THREE.BoxGeometry(0.95, 0.18 + voltFrac * 0.55, 0.45),
-    makeGlossMat('#f59e0b', { emissive: '#d97706', emissiveIntensity: 0.45 }),
-  );
-  batAccent.position.set(0, 0.35 + voltFrac * 0.28, 0);
-  batGroup.add(batAccent);
+  // Placa frontal metalica cepillada
+  const facePlate = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.08, 1.42), aluminumMat);
+  facePlate.position.set(0.49, 0.62, 0);
+  batGroup.add(facePlate);
 
-  const posTerm = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.11, 0.11, 0.24, 14),
-    makeMetalMat('#ef4444', 0.25, 0.78),
+  // Indicador de voltaje proporcional y LED piloto
+  const voltFrac = clamp(params.voltageV / 24, 0.08, 1);
+  const batMeter = new THREE.Mesh(
+    new THREE.BoxGeometry(0.06, 0.16 + voltFrac * 0.56, 0.38),
+    makeEmissiveGlowMat(0xf59e0b, params.voltageV > 0 ? 1.15 : 0.1),
   );
-  posTerm.position.set(0, 1.35, 0.48);
-  const negTerm = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.11, 0.11, 0.24, 14),
-    makeMetalMat('#3b82f6', 0.25, 0.78),
+  batMeter.position.set(0.51, 0.34 + voltFrac * 0.28, -0.22);
+  batGroup.add(batMeter);
+
+  const ledOn = params.voltageV > 0 && !circuit.fuseBlown;
+  const pilotLed = new THREE.Mesh(
+    new THREE.SphereGeometry(0.055, 12, 12),
+    makeEmissiveGlowMat(circuit.fuseBlown ? 0xef4444 : ledOn ? 0x22c55e : 0x475569, ledOn || circuit.fuseBlown ? 1.65 : 0.08),
   );
-  negTerm.position.set(0, 1.35, -0.48);
-  batGroup.add(posTerm, negTerm);
+  pilotLed.position.set(0.52, 0.96, 0.36);
+  batGroup.add(pilotLed);
+
+  // Bornes rojo (+) y azul/negro (-) con nucleo de laton
+  const posCollar = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.125, 0.135, 0.2, 16),
+    makeOrganicCellMat(0xef4444, { clearcoat: 0.7, roughness: 0.26 }),
+  );
+  posCollar.position.set(0, 1.32, 0.48);
+  const posPin = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.16, 12), brassMat);
+  posPin.position.set(0, 1.46, 0.48);
+
+  const negCollar = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.125, 0.135, 0.2, 16),
+    makeOrganicCellMat(0x1d4ed8, { clearcoat: 0.7, roughness: 0.26 }),
+  );
+  negCollar.position.set(0, 1.32, -0.48);
+  const negPin = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.16, 12), brassMat);
+  negPin.position.set(0, 1.46, -0.48);
+  batGroup.add(posCollar, posPin, negCollar, negPin);
 
   const batLbl = makeLabelSprite(`${params.voltageV.toFixed(0)} V DC`, {
     bg: 'rgba(15, 23, 42, 0.86)',
@@ -1536,100 +2034,130 @@ export function renderCircuitsScene(group, state = {}) {
     heightWorld: 0.27,
   });
   if (batLbl) {
-    batLbl.position.set(0, 1.85, 0);
+    batLbl.position.set(0, 1.9, 0);
     batGroup.add(batLbl);
   }
   group.add(batGroup);
 
-  // Interruptor de cuchilla 3D (frente izquierda)
-  const swX = -1.75;
+  // Interruptor de cuchilla de cobre articulado con mango aislante y contactos de laton
+  const swX = -1.78;
   const swZ = 1.65;
   const swBase = new THREE.Mesh(
-    new THREE.BoxGeometry(0.95, 0.14, 0.46),
-    makeMetalMat('#334155', 0.4, 0.5),
+    new THREE.BoxGeometry(1.02, 0.14, 0.5),
+    makeBrushedMetalMat(0x1e293b, { roughness: 0.4, metalness: 0.45 }),
   );
   swBase.position.set(swX, boardY + 0.18, swZ);
   group.add(swBase);
 
-  const brassMat = makeMetalMat('#eab308', 0.22, 0.88);
-  for (const dx of [-0.34, 0.34]) {
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.24, 10), brassMat);
-    post.position.set(swX + dx, boardY + 0.32, swZ);
-    group.add(post);
+  for (const dx of [-0.36, 0.36]) {
+    const contactPost = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.075, 0.24, 14), brassMat);
+    contactPost.position.set(swX + dx, boardY + 0.32, swZ);
+    const clipJaw = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.16, 0.14), brassMat);
+    clipJaw.position.set(swX + dx, boardY + 0.42, swZ);
+    group.add(contactPost, clipJaw);
   }
+
   const leverPivot = new THREE.Group();
-  leverPivot.position.set(swX - 0.34, boardY + 0.38, swZ);
+  leverPivot.position.set(swX - 0.36, boardY + 0.4, swZ);
   leverPivot.rotation.z = params.switchClosed ? 0 : 0.72;
-  const leverArm = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.055, 0.07), brassMat);
-  leverArm.position.x = 0.36;
-  const leverKnob = new THREE.Mesh(
-    new THREE.SphereGeometry(0.095, 12, 12),
-    makeGlossMat(params.switchClosed ? '#22c55e' : '#ef4444', { emissiveIntensity: 0.55 }),
+  const copperBlade = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.045, 0.075), copperMat);
+  copperBlade.position.x = 0.37;
+  const handleGrip = new THREE.Mesh(
+    new THREE.CapsuleGeometry(0.068, 0.16, 8, 12),
+    makeOrganicCellMat(params.switchClosed ? 0x16a34a : 0xdc2626, {
+      clearcoat: 0.75,
+      roughness: 0.24,
+      emissiveIntensity: 0.35,
+    }),
   );
-  leverKnob.position.x = 0.76;
-  leverPivot.add(leverArm, leverKnob);
+  handleGrip.rotation.z = Math.PI / 2;
+  handleGrip.position.x = 0.84;
+  leverPivot.add(copperBlade, handleGrip);
   group.add(leverPivot);
 
-  // Fusible de tubo de vidrio 3D (frente centro-izquierda)
+  // Portafusibles cilindrico de vidrio borosilicato (filamento intacto vs fundido con chispazo oscuro)
   const fuseX = -0.35;
   const fuseZ = 1.65;
+  const fuseHolderBase = new THREE.Mesh(
+    new THREE.BoxGeometry(1.12, 0.12, 0.42),
+    makeBrushedMetalMat(0x1e293b, { roughness: 0.4, metalness: 0.45 }),
+  );
+  fuseHolderBase.position.set(fuseX, boardY + 0.17, fuseZ);
+  group.add(fuseHolderBase);
+
   const fuseGlass = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.14, 0.14, 0.78, 18),
-    makeGlassMat('#cbd5e1', 0.3),
+    new THREE.CylinderGeometry(0.145, 0.145, 0.78, 24),
+    makeBorosilicateGlassMat(0xe2e8f0, { opacity: 0.92, thickness: 0.24 }),
   );
   fuseGlass.rotation.z = Math.PI / 2;
-  fuseGlass.position.set(fuseX, wireY + 0.08, fuseZ);
+  fuseGlass.position.set(fuseX, wireY + 0.1, fuseZ);
   group.add(fuseGlass);
 
   for (const dx of [-0.42, 0.42]) {
-    const cap = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.155, 0.155, 0.14, 18),
-      makeMetalMat('#94a3b8', 0.22, 0.88),
-    );
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.15, 20), aluminumMat);
     cap.rotation.z = Math.PI / 2;
-    cap.position.set(fuseX + dx, wireY + 0.08, fuseZ);
-    group.add(cap);
+    cap.position.set(fuseX + dx, wireY + 0.1, fuseZ);
+    const clip = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.16, 0.32), brassMat);
+    clip.position.set(fuseX + dx, wireY + 0.02, fuseZ);
+    group.add(cap, clip);
   }
 
   if (!circuit.fuseBlown) {
     const intactWire = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.022, 0.022, 0.74, 10),
-      makeGlossMat('#10b981', { emissive: '#10b981', emissiveIntensity: 0.85 }),
+      new THREE.CylinderGeometry(0.02, 0.02, 0.74, 12),
+      makeEmissiveGlowMat(0x10b981, 1.25),
     );
     intactWire.rotation.z = Math.PI / 2;
-    intactWire.position.set(fuseX, wireY + 0.08, fuseZ);
+    intactWire.position.set(fuseX, wireY + 0.1, fuseZ);
     group.add(intactWire);
   } else {
-    // Fusible quemado: dos cabos rojos separados con brecha central brillante
-    const blownMat = makeGlossMat('#ef4444', { emissive: '#dc2626', emissiveIntensity: 0.95 });
+    // Filamento fundido + nube de hollín oscuro + arco chispazo rojo-naranja
+    const blownMat = makeEmissiveGlowMat(0xef4444, 1.85);
     for (const side of [-1, 1]) {
-      const stub = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.018, 0.24, 8), blownMat);
+      const stub = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.014, 0.23, 10), blownMat);
       stub.rotation.z = Math.PI / 2;
-      stub.position.set(fuseX + side * 0.24, wireY + 0.08, fuseZ);
+      stub.position.set(fuseX + side * 0.24, wireY + 0.1, fuseZ);
       group.add(stub);
     }
-    const spark = new THREE.Mesh(
-      new THREE.TorusGeometry(0.12, 0.024, 8, 20),
-      blownMat,
+    const charCloud = new THREE.Mesh(
+      new THREE.SphereGeometry(0.12, 16, 14),
+      new THREE.MeshStandardMaterial({
+        color: 0x09090b,
+        roughness: 0.9,
+        transparent: true,
+        opacity: 0.72,
+        depthWrite: false,
+      }),
     );
-    spark.position.set(fuseX, wireY + 0.08, fuseZ);
+    charCloud.scale.set(1.25, 0.9, 0.9);
+    charCloud.position.set(fuseX, wireY + 0.1, fuseZ);
+    group.add(charCloud);
+
+    const spark = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.022, 8, 20), blownMat);
+    spark.position.set(fuseX, wireY + 0.1, fuseZ);
     group.add(spark);
   }
 
-  // Cableado de cobre y posicion de bombillos segun topologia
-  const copperMat = makeMetalMat('#d97706', 0.24, 0.86);
+  // Cableado de cobre, resistores axiales ceramicos en serie y bombillos Edison segun topologia
   const v = (x, z) => new THREE.Vector3(x, wireY, z);
   const electronTracks = [];
+  const isActive = circuit.switchClosed && !circuit.fuseBlown && circuit.totalCurrentA > 1e-6;
 
   if (params.topology === 'serie') {
-    const bulbPositions = [
-      [1.05, 1.65],
-      [2.85, 0.0],
-      [1.05, -1.65],
+    const bulbSpecs = [
+      { pos: [1.15, 1.65], resOffset: [-0.62, 0.12, 0], resRotY: 0 },
+      { pos: [2.85, 0.0], resOffset: [0, 0.12, 0.68], resRotY: Math.PI / 2 },
+      { pos: [1.15, -1.65], resOffset: [0.62, 0.12, 0], resRotY: 0 },
     ];
     circuit.elements.forEach((el, i) => {
-      const [bx, bz] = bulbPositions[i] ?? [1.05, 0];
-      group.add(buildLightBulb3D(el, bx, boardY + 0.13, bz));
+      const spec = bulbSpecs[i] ?? bulbSpecs[0];
+      group.add(
+        buildLightBulb3D(el, spec.pos[0], boardY + 0.12, spec.pos[1], {
+          addWarmLight: isActive && i === 1,
+          resistorOffset: spec.resOffset,
+          resistorRotY: spec.resRotY,
+        }),
+      );
     });
 
     const loopPts = [
@@ -1643,14 +2171,20 @@ export function renderCircuitsScene(group, state = {}) {
     buildWirePolyline(group, loopPts, copperMat);
     electronTracks.push({
       tracker: buildPolylineTracker(loopPts),
-      branchIndex: -1, // corriente total
+      branchIndex: -1,
       weight: 1,
     });
   } else if (params.topology === 'paralelo') {
     const branchXs = [0.75, 1.95, 3.15];
     circuit.elements.forEach((el, i) => {
       const bx = branchXs[i] ?? 1.95;
-      group.add(buildLightBulb3D(el, bx, boardY + 0.13, 0));
+      group.add(
+        buildLightBulb3D(el, bx, boardY + 0.12, -0.18, {
+          addWarmLight: isActive && i === 1,
+          resistorOffset: [0, 0.12, 0.92],
+          resistorRotY: Math.PI / 2,
+        }),
+      );
       const branchPts = [v(bx, 1.65), v(bx, -1.65)];
       buildWirePolyline(group, branchPts, copperMat);
       electronTracks.push({
@@ -1668,13 +2202,20 @@ export function renderCircuitsScene(group, state = {}) {
     electronTracks.push({ tracker: buildPolylineTracker(botBus), branchIndex: -1, weight: 0.2 });
   } else {
     // mixto: R1 en serie con (R2 || R3)
-    const r1Pos = [0.75, 1.65];
-    const r2Pos = [1.85, 0.0];
-    const r3Pos = [3.15, 0.0];
-    const positions = [r1Pos, r2Pos, r3Pos];
+    const bulbSpecs = [
+      { pos: [0.82, 1.65], resOffset: [-0.58, 0.12, 0], resRotY: 0 },
+      { pos: [1.85, -0.18], resOffset: [0, 0.12, 0.92], resRotY: Math.PI / 2 },
+      { pos: [3.15, -0.18], resOffset: [0, 0.12, 0.92], resRotY: Math.PI / 2 },
+    ];
     circuit.elements.forEach((el, i) => {
-      const [bx, bz] = positions[i] ?? r2Pos;
-      group.add(buildLightBulb3D(el, bx, boardY + 0.13, bz));
+      const spec = bulbSpecs[i] ?? bulbSpecs[1];
+      group.add(
+        buildLightBulb3D(el, spec.pos[0], boardY + 0.12, spec.pos[1], {
+          addWarmLight: isActive && i === 1,
+          resistorOffset: spec.resOffset,
+          resistorRotY: spec.resRotY,
+        }),
+      );
     });
 
     const mainTop = [v(batX, 0.55), v(batX, 1.65), v(3.15, 1.65)];
@@ -1695,13 +2236,8 @@ export function renderCircuitsScene(group, state = {}) {
 
   // 24 esferas de electrones cian (group.userData.electrons)
   const electronCount = 24;
-  const isActive = circuit.switchClosed && !circuit.fuseBlown && circuit.totalCurrentA > 1e-6;
-  const electronGeo = new THREE.SphereGeometry(0.082, 10, 10);
-  const electronMat = makeGlossMat('#22d3ee', {
-    emissive: '#06b6d4',
-    emissiveIntensity: isActive ? 0.92 : 0.15,
-    roughness: 0.12,
-  });
+  const electronGeo = new THREE.SphereGeometry(0.078, 12, 12);
+  const electronMat = makeEmissiveGlowMat(0x22d3ee, isActive ? 1.45 : 0.16);
 
   const electrons = [];
   const totalWeight = electronTracks.reduce((acc, tr) => acc + tr.weight, 0);
@@ -1741,9 +2277,11 @@ export function renderCircuitsScene(group, state = {}) {
     heightWorld: 0.3,
   });
   if (statusLbl) {
-    statusLbl.position.set(0, 1.35, -1.9);
+    statusLbl.position.set(0, 1.4, -1.9);
     group.add(statusLbl);
   }
+
+  enableGroupShadows(group);
 
   group.userData.electrons = electrons;
   group.userData.circuitSim = {
