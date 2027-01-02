@@ -90,3 +90,100 @@ export function stepKeplerOrbit(pos, vel, gm, dt) {
     vel: { x: vx, y: vy, z: vz },
   };
 }
+
+/**
+ * 2nd-order symplectic Velocity Verlet step for 3D Newtonian central gravity.
+ * Conserves specific mechanical energy to O(dt^2) and angular momentum L = r x v to machine precision.
+ */
+export function stepKeplerVerlet(pos, vel, gm, dt) {
+  const mu = Number(gm);
+  if (!Number.isFinite(mu) || mu <= 0) {
+    throw new Error('El parametro gravitacional gm (GM) debe ser > 0.');
+  }
+  const safeDt = Math.max(0, Math.min(0.25, Number(dt) || 0));
+
+  const r0 = Math.max(1e-6, Math.hypot(pos.x, pos.y, pos.z));
+  const invR0Cubed = -mu / (r0 * r0 * r0);
+  const ax0 = invR0Cubed * pos.x;
+  const ay0 = invR0Cubed * pos.y;
+  const az0 = invR0Cubed * pos.z;
+
+  const hdt = 0.5 * safeDt;
+  const vhx = vel.x + ax0 * hdt;
+  const vhy = vel.y + ay0 * hdt;
+  const vhz = vel.z + az0 * hdt;
+
+  const x1 = pos.x + vhx * safeDt;
+  const y1 = pos.y + vhy * safeDt;
+  const z1 = pos.z + vhz * safeDt;
+
+  const r1 = Math.max(1e-6, Math.hypot(x1, y1, z1));
+  const invR1Cubed = -mu / (r1 * r1 * r1);
+  const ax1 = invR1Cubed * x1;
+  const ay1 = invR1Cubed * y1;
+  const az1 = invR1Cubed * z1;
+
+  return {
+    pos: { x: x1, y: y1, z: z1 },
+    vel: {
+      x: vhx + ax1 * hdt,
+      y: vhy + ay1 * hdt,
+      z: vhz + az1 * hdt,
+    },
+  };
+}
+
+/**
+ * Analytical 3D conic orbital elements from state vectors (pos, vel) and GM:
+ * - angularMomentumMag: |L| = |r x v|
+ * - eccentricity: |e| = |(v x L)/GM - r/|r||
+ * - semiMajorAxis: a = -GM / (2 * eps)
+ * - periapsis: r_p = L^2 / (GM * (1 + e))
+ * - apoapsis: r_a = a * (1 + e) for bound orbits (Infinity for escape)
+ * - orbitalPeriod: T = 2 * pi * sqrt(a^3 / GM) verifying Kepler's 3rd Law T^2 / a^3 = 4*pi^2 / GM
+ */
+export function orbitalElements3D(pos, vel, gm) {
+  const mu = Number(gm);
+  if (!Number.isFinite(mu) || mu <= 0) {
+    throw new Error('El parametro gravitacional gm (GM) debe ser > 0.');
+  }
+  const r = Math.hypot(pos.x, pos.y, pos.z);
+  if (!Number.isFinite(r) || r <= 0) {
+    throw new Error('El vector posicion debe tener radio |r| > 0.');
+  }
+
+  const v2 = vel.x * vel.x + vel.y * vel.y + vel.z * vel.z;
+  const rDotV = pos.x * vel.x + pos.y * vel.y + pos.z * vel.z;
+
+  // Specific angular momentum h = r x v
+  const hx = pos.y * vel.z - pos.z * vel.y;
+  const hy = pos.z * vel.x - pos.x * vel.z;
+  const hz = pos.x * vel.y - pos.y * vel.x;
+  const h2 = hx * hx + hy * hy + hz * hz;
+  const angularMomentumMag = Math.sqrt(h2);
+
+  // Eccentricity vector e = ((v^2 - mu/r)*r - (r.v)*v) / mu
+  const coeffR = v2 - mu / r;
+  const ex = (coeffR * pos.x - rDotV * vel.x) / mu;
+  const ey = (coeffR * pos.y - rDotV * vel.y) / mu;
+  const ez = (coeffR * pos.z - rDotV * vel.z) / mu;
+  const eccentricity = Math.hypot(ex, ey, ez);
+
+  const specificEnergy = 0.5 * v2 - mu / r;
+  const isParabolic = Math.abs(specificEnergy) <= 1e-12;
+  const semiMajorAxis = isParabolic ? Infinity : -mu / (2 * specificEnergy);
+  const periapsis = h2 / (mu * (1 + eccentricity));
+
+  const isBound = specificEnergy < -1e-12 && eccentricity < 1;
+  const apoapsis = isBound ? semiMajorAxis * (1 + eccentricity) : Infinity;
+  const orbitalPeriod = isBound ? 2 * Math.PI * Math.sqrt((semiMajorAxis ** 3) / mu) : Infinity;
+
+  return {
+    angularMomentumMag,
+    eccentricity,
+    semiMajorAxis,
+    periapsis,
+    apoapsis,
+    orbitalPeriod,
+  };
+}

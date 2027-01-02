@@ -167,3 +167,97 @@ export function applyPointMutation(codingSeq, index, forcedBase) {
     explanationEs,
   };
 }
+
+// ─── Quantitative Genetics: Hardy-Weinberg Equilibrium & CRISPR Guide Metrics ──
+
+/**
+ * Computes deterministic Hardy-Weinberg population genotype frequencies and expected counts:
+ * p + q = 1, p^2 (AA) + 2pq (Aa) + q^2 (aa) = 1.
+ */
+export function hardyWeinbergEquilibrium(alleleFreqP, populationSize = 1000) {
+  const p = Number(alleleFreqP);
+  const n = Number(populationSize);
+  if (!Number.isFinite(p) || p < 0 || p > 1) {
+    throw new RangeError('La frecuencia alelica p debe estar en [0, 1].');
+  }
+  if (!Number.isFinite(n) || n <= 0) {
+    throw new RangeError('El tamano poblacional populationSize debe ser > 0.');
+  }
+
+  const q = 1 - p;
+  const freqAA = p * p;
+  const freqAa = 2 * p * q;
+  const freqaa = q * q;
+  const sumFreq = freqAA + freqAa + freqaa;
+
+  return {
+    p,
+    q,
+    freqAA,
+    freqAa,
+    freqaa,
+    sumFreq,
+    heterozygosity: freqAa,
+    populationSize: n,
+    expectedCounts: {
+      AA: freqAA * n,
+      Aa: freqAa * n,
+      aa: freqaa * n,
+    },
+  };
+}
+
+/**
+ * Analyzes a DNA guide/target sequence for CRISPR-Cas9 (SpCas9) quantitative metrics:
+ * - GC% content (optimal sgRNA window 40% - 60%)
+ * - Melting temperature Tm via Wallace rule: 2(A+T) + 4(G+C) degC
+ * - Basic salt-adjusted Tm (Marmur-Doty, L >= 14 nt): 64.9 + 41*(G+C - 16.4)/L degC
+ * - SpCas9 5'-NGG-3' PAM site detection (and preceding 20-nt protospacer when present)
+ */
+export function analyzeCrisprGuide(dnaSequence) {
+  const sequence = normalizeDnaSequence(dnaSequence);
+  const length = sequence.length;
+  const counts = { A: 0, T: 0, C: 0, G: 0 };
+  for (let i = 0; i < length; i++) {
+    counts[sequence[i]] += 1;
+  }
+
+  const gcCount = counts.G + counts.C;
+  const atCount = counts.A + counts.T;
+  const gcFraction = gcCount / length;
+  const gcPercent = gcFraction * 100;
+  const tmWallaceC = 2 * atCount + 4 * gcCount;
+  const tmSaltAdjustedC = length >= 14 ? 64.9 + (41 * (gcCount - 16.4)) / length : tmWallaceC;
+
+  const pamSites = [];
+  for (let i = 0; i <= length - 3; i++) {
+    if (sequence[i + 1] === 'G' && sequence[i + 2] === 'G') {
+      pamSites.push({
+        index: i,
+        pam: sequence.slice(i, i + 3),
+        protospacer20: i >= 20 ? sequence.slice(i - 20, i) : null,
+      });
+    }
+  }
+
+  const hasPam = pamSites.length > 0;
+  const endsWithPam = length >= 3 && sequence[length - 2] === 'G' && sequence[length - 1] === 'G';
+  const optimalGc = gcPercent >= 40 && gcPercent <= 60;
+  const summaryEs = `GC ${gcPercent.toFixed(1)}% · Tm ${tmWallaceC.toFixed(1)} °C · PAM NGG: ${pamSites.length}`;
+
+  return {
+    sequence,
+    length,
+    counts,
+    gcCount,
+    gcFraction,
+    gcPercent,
+    tmWallaceC,
+    tmSaltAdjustedC,
+    pamSites,
+    hasPam,
+    endsWithPam,
+    optimalGc,
+    summaryEs,
+  };
+}

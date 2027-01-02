@@ -20,10 +20,19 @@ import {
   DEFAULT_WAVE_PARAMS,
   interferenceType,
   orbitalMetrics,
+  specificMechanicalEnergy,
   stepKeplerOrbit,
   waveHeightAt,
   wavelengthMeters,
 } from './science/physics.mjs';
+import {
+  buildTelemetryFilename,
+  downloadTextFile,
+  formatExperimentQuery,
+  resolveShareableState,
+  serializeTelemetryCsv,
+  serializeTelemetryJson,
+} from './export/telemetry.mjs';
 
 const EXPERIMENTS = {
   bio: [
@@ -563,10 +572,120 @@ function syncPanel() {
     hudTelemetry.textContent = `${om.regime.toUpperCase()} · v₀=${state.keplerV0}`;
     statusLine.textContent = `3B Gravitación: ${om.labelEs}.`;
   }
+  syncShareableUrl();
+}
+
+const MAX_TELEMETRY_SAMPLES = 240;
+let telemetryLog = [];
+let telemetryLastSampleT = -1;
+
+function getShareableParams() {
+  if (state.exp === 'bio-dna') return { gene: state.geneId };
+  if (state.exp === 'bio-neuron') return state.demyelinated ? { demyelin: '1' } : {};
+  if (state.exp === 'chem-vsepr') return { mol: state.molId, temp: state.chemTempK };
+  if (state.exp === 'chem-kinetics') {
+    return { temp: state.kinTempK, cat: state.catalyzed ? '1' : '0' };
+  }
+  if (state.exp === 'phys-waves') {
+    return {
+      freq: state.waveParams.frequency.toFixed(2),
+      amp: state.waveParams.amplitude.toFixed(2),
+      phase: state.waveParams.phaseOffset.toFixed(2),
+      sep: state.waveParams.sourceSeparation.toFixed(2),
+    };
+  }
+  return { gm: state.keplerGm, v0: state.keplerV0.toFixed(2) };
+}
+
+function syncShareableUrl() {
+  if (typeof window === 'undefined' || !window.history?.replaceState) return;
+  const query = formatExperimentQuery(state.exp, getShareableParams());
+  window.history.replaceState(null, '', `${window.location.pathname}${query}`);
+}
+
+function buildTelemetrySample(timestampSec) {
+  const ts = Math.round(timestampSec * 1000) / 1000;
+  if (state.exp === 'bio-dna') {
+    return {
+      timestamp_s: ts,
+      module: state.exp,
+      gene: state.geneId,
+      length_nt: state.dnaSeq.length,
+      mutated: state.dnaMutIdx >= 0,
+    };
+  }
+  if (state.exp === 'bio-neuron') {
+    const phaseT = state.impulseActive ? Math.min(1, state.impulseT) : 0;
+    const mv = state.impulseActive ? membranePotentialMv(phaseT, state.demyelinated) : -70;
+    return {
+      timestamp_s: ts,
+      module: state.exp,
+      voltage_mV: Math.round(mv * 100) / 100,
+      phase: classifyPhase(phaseT).id,
+      conduction_m_s: conductionMetrics(state.demyelinated).speedMs,
+      demyelinated: state.demyelinated,
+    };
+  }
+  if (state.exp === 'chem-vsepr') {
+    const mol = getMolecule(state.molId);
+    return {
+      timestamp_s: ts,
+      module: state.exp,
+      molecule: state.molId,
+      angle_deg: mol.bondAngleDeg,
+      dipole_D: mol.dipoleDebye,
+      molar_mass_g_mol: molarMass(state.molId),
+      temperature_K: state.chemTempK,
+    };
+  }
+  if (state.exp === 'chem-kinetics') {
+    return {
+      timestamp_s: ts,
+      module: state.exp,
+      temperature_K: state.kinTempK,
+      activation_energy_kJ_mol: activationBarrierKj(state.catalyzed),
+      relative_rate: relativeReactionRate(state.kinTempK, state.catalyzed),
+      catalyzed: state.catalyzed,
+      reacted_count: state.reactedCount,
+    };
+  }
+  if (state.exp === 'phys-waves') {
+    const lam = wavelengthMeters(DEFAULT_WAVE_PARAMS.waveSpeedMs, state.waveParams.frequency);
+    return {
+      timestamp_s: ts,
+      module: state.exp,
+      frequency_Hz: state.waveParams.frequency,
+      wavelength_m: lam,
+      amplitude: state.waveParams.amplitude,
+      phase_rad: Math.round(state.waveParams.phaseOffset * 1000) / 1000,
+      separation_m: state.waveParams.sourceSeparation,
+    };
+  }
+  const r = Math.hypot(state.satPos.x, state.satPos.y, state.satPos.z);
+  const eps = specificMechanicalEnergy(state.satPos, state.satVel, state.keplerGm);
+  const om = orbitalMetrics(state.keplerGm, 6.0, state.keplerV0);
+  return {
+    timestamp_s: ts,
+    module: state.exp,
+    gm: state.keplerGm,
+    v0: state.keplerV0,
+    radius_m: Math.round(r * 1000) / 1000,
+    energy_J_kg: Math.round(eps * 1000) / 1000,
+    regime: om.regime,
+  };
+}
+
+function recordTelemetrySample(timestampSec) {
+  telemetryLog.push(buildTelemetrySample(timestampSec));
+  if (telemetryLog.length > MAX_TELEMETRY_SAMPLES) {
+    telemetryLog.shift();
+  }
 }
 
 function selectExperiment(expId) {
   state.exp = expId;
+  telemetryLog = [];
+  telemetryLastSampleT = -1;
   for (const [k, g] of Object.entries(groups)) g.visible = k === expId;
   for (const id of Object.keys(groups)) {
     document.getElementById(`ctrl-${id}`).classList.toggle('hidden', id !== expId);
@@ -711,6 +830,38 @@ document.getElementById('kep-launch').addEventListener('click', () => {
   syncPanel();
 });
 
+document.getElementById('btn-export-csv').addEventListener('click', () => {
+  const samples = telemetryLog.length > 0 ? telemetryLog : [buildTelemetrySample(clock.getElapsedTime())];
+  const csv = serializeTelemetryCsv(samples);
+  const filename = buildTelemetryFilename(state.exp, 'csv');
+  downloadTextFile(csv, filename, 'text/csv;charset=utf-8');
+  statusLine.textContent = `CSV exportado (${samples.length} muestras SI): ${filename}`;
+});
+
+document.getElementById('btn-export-json').addEventListener('click', () => {
+  const samples = telemetryLog.length > 0 ? telemetryLog : [buildTelemetrySample(clock.getElapsedTime())];
+  const json = serializeTelemetryJson({ module: state.exp, parameters: getShareableParams() }, samples);
+  const filename = buildTelemetryFilename(state.exp, 'json');
+  downloadTextFile(json, filename, 'application/json;charset=utf-8');
+  statusLine.textContent = `JSON v2.1.0 exportado (${samples.length} muestras SI): ${filename}`;
+});
+
+document.getElementById('btn-share-link').addEventListener('click', async () => {
+  const query = formatExperimentQuery(state.exp, getShareableParams());
+  const fullUrl = `${window.location.origin}${window.location.pathname}${query}`;
+  syncShareableUrl();
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(fullUrl);
+      statusLine.textContent = `Enlace reproducible copiado: ${query}`;
+      return;
+    }
+  } catch {
+    // Fallback below if clipboard permission is unavailable
+  }
+  statusLine.textContent = `Enlace actualizado en barra de direcciones: ${query}`;
+});
+
 document.getElementById('btn-reel').addEventListener('click', (e) => {
   const active = document.body.classList.toggle('reel-mode');
   e.currentTarget.querySelector('span').textContent = active ? 'Salir 9:16' : 'Reel 9:16';
@@ -734,12 +885,103 @@ function resize() {
 }
 window.addEventListener('resize', resize);
 
-// Boot
-rebuildDna();
-rebuildVsepr(state.molId);
-resetKinetics();
-launchKepler();
-selectDiscipline('bio');
+// Boot (restore shareable URL state if present)
+function applyInitialShareableState() {
+  const resolved = resolveShareableState(window.location);
+  if (!resolved) {
+    rebuildDna();
+    rebuildVsepr(state.molId);
+    resetKinetics();
+    launchKepler();
+    selectDiscipline('bio');
+    return;
+  }
+
+  const { moduleId, discipline, params } = resolved;
+  if (params.gene) {
+    try {
+      const preset = getGenePreset(params.gene);
+      state.geneId = preset.id;
+      state.dnaSeq = preset.sequence;
+      document.getElementById('dna-gene').value = preset.id;
+    } catch { /* ignore unknown gene */ }
+  }
+  if (params.demyelin === '1' || params.demyelin === 'true') {
+    state.demyelinated = true;
+    const btn = document.getElementById('neuron-demyelin');
+    btn.dataset.active = 'true';
+    btn.textContent = 'Restaurar Mielina';
+  }
+  if (params.mol) {
+    try {
+      const mol = getMolecule(params.mol);
+      state.molId = mol.id;
+      document.querySelectorAll('.mol-btn').forEach((b) => {
+        const isTarget = b.dataset.mol === mol.id;
+        b.classList.toggle('btn-solid', isTarget);
+        b.classList.toggle('btn-quiet', !isTarget);
+      });
+    } catch { /* ignore unknown molecule */ }
+  }
+  if (params.temp !== undefined) {
+    const temp = Number(params.temp);
+    if (Number.isFinite(temp)) {
+      if (moduleId === 'chem-kinetics') {
+        state.kinTempK = Math.max(250, Math.min(700, temp));
+        document.getElementById('kin-temp').value = String(state.kinTempK);
+        document.getElementById('kin-temp-val').textContent = `${state.kinTempK} K`;
+      } else {
+        state.chemTempK = Math.max(100, Math.min(800, temp));
+        document.getElementById('chem-temp').value = String(state.chemTempK);
+        document.getElementById('chem-temp-val').textContent = `${state.chemTempK} K`;
+      }
+    }
+  }
+  if (params.cat === '1' || params.cat === 'true') {
+    state.catalyzed = true;
+    document.getElementById('kin-catalyst').dataset.active = 'true';
+    catalystRing.visible = true;
+  }
+  if (params.freq !== undefined && Number.isFinite(Number(params.freq))) {
+    state.waveParams.frequency = Math.max(0.5, Math.min(3.5, Number(params.freq)));
+    document.getElementById('phys-freq').value = String(state.waveParams.frequency);
+    document.getElementById('phys-freq-val').textContent = `${state.waveParams.frequency.toFixed(1)} Hz`;
+  }
+  if (params.amp !== undefined && Number.isFinite(Number(params.amp))) {
+    state.waveParams.amplitude = Math.max(0.2, Math.min(1.6, Number(params.amp)));
+    document.getElementById('phys-amp').value = String(state.waveParams.amplitude);
+    document.getElementById('phys-amp-val').textContent = state.waveParams.amplitude.toFixed(2);
+  }
+  if (params.phase !== undefined && Number.isFinite(Number(params.phase))) {
+    state.waveParams.phaseOffset = Math.max(0, Math.min(Math.PI, Number(params.phase)));
+    document.getElementById('phys-phase').value = String(state.waveParams.phaseOffset);
+    document.getElementById('phys-phase-val').textContent = `${Math.round((state.waveParams.phaseOffset * 180) / Math.PI)}°`;
+  }
+  if (params.sep !== undefined && Number.isFinite(Number(params.sep))) {
+    state.waveParams.sourceSeparation = Math.max(1.5, Math.min(7.5, Number(params.sep)));
+    document.getElementById('phys-sep').value = String(state.waveParams.sourceSeparation);
+    document.getElementById('phys-sep-val').textContent = `${state.waveParams.sourceSeparation.toFixed(1)} m`;
+  }
+  if (params.gm !== undefined && Number.isFinite(Number(params.gm))) {
+    state.keplerGm = Math.max(15, Math.min(60, Number(params.gm)));
+    document.getElementById('kep-mass').value = String(state.keplerGm);
+    document.getElementById('kep-mass-val').textContent = String(state.keplerGm);
+  }
+  if (params.v0 !== undefined && Number.isFinite(Number(params.v0))) {
+    state.keplerV0 = Math.max(1.2, Math.min(4.4, Number(params.v0)));
+    document.getElementById('kep-vel').value = String(state.keplerV0);
+    document.getElementById('kep-vel-val').textContent = state.keplerV0.toFixed(2);
+  }
+
+  rebuildDna();
+  rebuildVsepr(state.molId);
+  resetKinetics();
+  launchKepler();
+  selectDiscipline(discipline);
+  selectExperiment(moduleId);
+}
+
+applyInitialShareableState();
 resize();
 
 const clock = new THREE.Clock();
@@ -844,6 +1086,11 @@ function animate() {
     if (state.trailPts.length > 260) state.trailPts.shift();
     trailGeo.setFromPoints(state.trailPts);
     if (Math.hypot(step.pos.x, step.pos.z) > 26) launchKepler();
+  }
+
+  if (telemetryLastSampleT < 0 || t - telemetryLastSampleT >= 0.25) {
+    telemetryLastSampleT = t;
+    recordTelemetrySample(t);
   }
 
   controls.update();

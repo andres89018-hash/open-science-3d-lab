@@ -200,6 +200,70 @@ export function receptorOccupancy(ligandConc, kd, hillCoeff = 1) {
   if (!Number.isFinite(c) || c < 0) throw new Error('ligandConc debe ser >= 0');
   if (!Number.isFinite(k) || k <= 0) throw new Error('kd debe ser > 0');
   if (c === 0) return 0;
-  const cn = c ** n;
-  return cn / (cn + k ** n);
+  return 1 / (1 + (k / c) ** n);
+}
+
+// ─── Michaelis-Menten Enzyme Kinetics & Reversible Inhibition ─────────────────
+
+const VALID_INHIBITION_MODES = new Set(['none', 'competitive', 'noncompetitive', 'uncompetitive']);
+
+/**
+ * Computes steady-state Michaelis-Menten enzymatic reaction velocity and apparent
+ * kinetic constants (Km_app, Vmax_app) across reversible inhibition mechanisms:
+ * - 'none':           Km_app = Km,         Vmax_app = Vmax
+ * - 'competitive':    Km_app = alpha * Km, Vmax_app = Vmax
+ * - 'noncompetitive': Km_app = Km,         Vmax_app = Vmax / alpha
+ * - 'uncompetitive':  Km_app = Km / alpha, Vmax_app = Vmax / alpha
+ * where alpha = 1 + [I] / Ki.
+ */
+export function michaelisMentenRate({
+  substrateMm,
+  vmax,
+  km,
+  inhibitorMm = 0,
+  ki = 1,
+  inhibition = 'none',
+} = {}) {
+  const s = Number(substrateMm);
+  const vMax = Number(vmax);
+  const kM = Number(km);
+  const inh = Number(inhibitorMm);
+  const kI = Number(ki);
+  const mode = String(inhibition ?? 'none').toLowerCase().trim();
+
+  if (!Number.isFinite(s) || s < 0) throw new Error('substrateMm debe ser >= 0');
+  if (!Number.isFinite(vMax) || vMax <= 0) throw new Error('vmax debe ser > 0');
+  if (!Number.isFinite(kM) || kM <= 0) throw new Error('km debe ser > 0');
+  if (!Number.isFinite(inh) || inh < 0) throw new Error('inhibitorMm debe ser >= 0');
+  if (!Number.isFinite(kI) || kI <= 0) throw new Error('ki debe ser > 0');
+  if (!VALID_INHIBITION_MODES.has(mode)) {
+    throw new Error(`Modo de inhibicion invalido: "${inhibition}"`);
+  }
+
+  const alpha = mode === 'none' || inh === 0 ? 1 : 1 + inh / kI;
+
+  let kmApp = kM;
+  let vmaxApp = vMax;
+  if (mode === 'competitive') {
+    kmApp = kM * alpha;
+  } else if (mode === 'noncompetitive') {
+    vmaxApp = vMax / alpha;
+  } else if (mode === 'uncompetitive') {
+    kmApp = kM / alpha;
+    vmaxApp = vMax / alpha;
+  }
+
+  const rate = s === 0 ? 0 : (vmaxApp * s) / (kmApp + s);
+  const saturationFraction = rate / vmaxApp;
+
+  return {
+    rate,
+    kmApp,
+    vmaxApp,
+    Km_app: kmApp,
+    Vmax_app: vmaxApp,
+    alpha,
+    saturationFraction,
+    inhibition: mode,
+  };
 }
